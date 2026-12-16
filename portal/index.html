@@ -1,0 +1,395 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var s = localStorage.getItem('color-scheme');
+      if (s === 'light' || s === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (e) {}
+  </script>
+  <script>
+    // Festival theme pre-paint resolver (kept in sync with app.js detectDateTheme)
+    try {
+      var pref = localStorage.getItem('home_portal_theme') || 'auto';
+      var resolved = pref;
+      if (pref === 'auto') {
+        resolved = (function (d) {
+          var m = d.getMonth() + 1, day = d.getDate();
+          if ((m === 10 && day >= 25) || (m === 11 && day <= 2)) return 'halloween';
+          if (m === 12 && day >= 10 && day <= 28) return 'christmas';
+          if ((m === 12 && day >= 29) || (m === 1 && day <= 5)) return 'newyear';
+          var spring = [
+            [2025, 1, 28, 2, 12], [2026, 2, 16, 3, 3], [2027, 2, 5, 2, 20],
+            [2028, 1, 25, 2, 9], [2029, 2, 12, 2, 27], [2030, 2, 2, 2, 17],
+            [2031, 1, 22, 2, 6], [2032, 2, 10, 2, 25], [2033, 1, 30, 2, 14],
+            [2034, 2, 18, 3, 5], [2035, 2, 7, 2, 22]
+          ];
+          for (var i = 0; i < spring.length; i++) {
+            var w = spring[i];
+            var st = new Date(w[0], w[1] - 1, w[2]);
+            var en = new Date(w[0], w[3] - 1, w[4]);
+            if (d >= st && d <= en) return 'spring';
+          }
+          return 'default';
+        })(new Date());
+      }
+      document.documentElement.dataset.theme = resolved;
+      document.documentElement.dataset.themePref = pref;
+    } catch (e) {}
+  </script>
+  <title>家庭服务门户</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="家庭门户">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="./manifest.webmanifest?v=home2">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=home2">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=home2">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=home2">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true">
+    <div class="aurora-layer"></div>
+    <div class="dot-grid-layer"></div>
+  </div>
+
+  <canvas id="theme-fx-canvas" class="theme-fx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Lock Screen: zero service info present in initial HTML -->
+  <main id="lock-view" class="lock-shell">
+    <div id="lock-garland" class="theme-garland lock-garland" aria-hidden="true"></div>
+    <button type="button" id="lock-settings-btn" class="icon-btn lock-settings-btn" aria-label="外观与主题设置" title="主题设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+        <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+        <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
+      </svg>
+    </button>
+    <section class="lock-card liquid-glass-card" aria-labelledby="lock-title">
+      <div class="border-beam" aria-hidden="true"></div>
+      <div class="lock-brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+            <rect x="10" y="1" width="2" height="1" fill="currentColor" fill-opacity="0.55"/>
+            <rect x="11" y="3" width="2" height="3" fill="currentColor" fill-opacity="0.9"/>
+            <rect x="7" y="2" width="2" height="1" fill="currentColor"/>
+            <rect x="5" y="3" width="6" height="1" fill="currentColor"/>
+            <rect x="4" y="4" width="8" height="1" fill="currentColor"/>
+            <rect x="3" y="5" width="10" height="1" fill="currentColor"/>
+            <rect x="2" y="6" width="12" height="1" fill="currentColor"/>
+            <rect x="1" y="7" width="14" height="1" fill="currentColor"/>
+            <rect x="3" y="8" width="10" height="6" fill="currentColor" fill-opacity="0.95"/>
+            <rect x="4" y="9" width="2" height="2" fill="#fde047"/>
+            <rect x="10" y="9" width="2" height="2" fill="#fde047"/>
+            <rect x="7" y="10" width="2" height="4" fill="#92400e"/>
+            <rect x="8" y="12" width="1" height="1" fill="#fde047"/>
+          </svg>
+          <span class="brand-ornament" aria-hidden="true"></span>
+        </div>
+        <div>
+          <h1 id="lock-title" class="lock-title">家庭服务门户</h1>
+          <p class="lock-subtitle">登录家庭统一门户，一次验证畅通全部服务</p>
+        </div>
+      </div>
+
+      <p id="redirect-notice" class="redirect-notice" hidden></p>
+
+      <form id="unlock-form" class="unlock-form">
+        <div class="field-group">
+          <label for="portal-username" class="field-label">账号</label>
+          <input
+            id="portal-username"
+            name="username"
+            type="text"
+            autocomplete="username"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            placeholder="输入账号名称"
+            class="text-input"
+          >
+        </div>
+
+        <div class="field-group">
+          <label for="portal-password" class="field-label">访问密码</label>
+          <div class="password-wrap">
+            <input
+              id="portal-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              enterkeyhint="done"
+              spellcheck="false"
+              autocorrect="off"
+              autocapitalize="none"
+              required
+              placeholder="输入访问密码"
+              class="text-input password-input"
+            >
+            <button
+              type="button"
+              id="toggle-password-btn"
+              class="icon-btn-inline"
+              aria-label="显示密码"
+              aria-pressed="false"
+              title="显示密码"
+            >
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                <line x1="2" x2="22" y1="2" y2="22"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <label class="remember-row" for="remember-device">
+          <input type="checkbox" id="remember-device" checked>
+          <span>在此设备保持登录 30 天</span>
+        </label>
+
+        <button type="submit" id="unlock-submit" class="button-primary shimmer-btn">
+          <span class="shimmer-sweep" aria-hidden="true"></span>
+          <span class="btn-label">解锁门户</span>
+        </button>
+
+        <p id="unlock-error" class="unlock-error" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <!-- Main Portal: stays hidden until client-side decryption succeeds -->
+  <div id="portal-view" class="portal-shell" hidden>
+    <header class="navbar glass-regular">
+      <div class="navbar-inner">
+        <div class="nav-brand">
+          <div class="brand-badge brand-badge-sm" aria-hidden="true">
+            <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="10" y="1" width="2" height="1" fill="currentColor" fill-opacity="0.55"/>
+              <rect x="11" y="3" width="2" height="3" fill="currentColor" fill-opacity="0.9"/>
+              <rect x="7" y="2" width="2" height="1" fill="currentColor"/>
+              <rect x="5" y="3" width="6" height="1" fill="currentColor"/>
+              <rect x="4" y="4" width="8" height="1" fill="currentColor"/>
+              <rect x="3" y="5" width="10" height="1" fill="currentColor"/>
+              <rect x="2" y="6" width="12" height="1" fill="currentColor"/>
+              <rect x="1" y="7" width="14" height="1" fill="currentColor"/>
+              <rect x="3" y="8" width="10" height="6" fill="currentColor" fill-opacity="0.95"/>
+              <rect x="4" y="9" width="2" height="2" fill="#fde047"/>
+              <rect x="10" y="9" width="2" height="2" fill="#fde047"/>
+              <rect x="7" y="10" width="2" height="4" fill="#92400e"/>
+              <rect x="8" y="12" width="1" height="1" fill="#fde047"/>
+            </svg>
+            <span class="brand-ornament" aria-hidden="true"></span>
+          </div>
+          <div class="nav-titles">
+            <div id="greeting-text" class="nav-title">家庭服务</div>
+            <div id="date-text" class="nav-subtitle"></div>
+          </div>
+        </div>
+
+        <div class="nav-actions">
+          <div class="segmented" role="radiogroup" aria-label="访问模式">
+            <button type="button" class="seg-btn" data-mode="external" role="radio" aria-checked="true">外网 HTTPS</button>
+            <button type="button" class="seg-btn" data-mode="internal" role="radio" aria-checked="false">内网直连</button>
+          </div>
+
+          <button type="button" id="theme-toggle" class="icon-btn" aria-label="切换明暗主题">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <span class="sr-only label-to-light">切换为浅色外观</span>
+            <span class="sr-only label-to-dark">切换为深色外观</span>
+          </button>
+
+          <button type="button" id="admin-users-btn" class="icon-btn admin-users-btn" aria-label="账号管理" title="账号管理" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="10" cy="7" r="4"></circle>
+              <path d="M20 8v6M23 11h-6"></path>
+            </svg>
+          </button>
+
+          <button type="button" id="settings-btn" class="icon-btn" aria-label="外观与主题设置" title="主题设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+              <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
+            </svg>
+          </button>
+
+          <button type="button" id="lock-btn" class="logout-btn" aria-label="退出登录" title="退出登录">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            <span class="logout-label">退出登录</span>
+          </button>
+        </div>
+      </div>
+      <div id="theme-garland" class="theme-garland" aria-hidden="true"></div>
+    </header>
+
+    <div class="portal-content">
+      <div class="toolbar-row">
+        <div id="category-tabs" class="category-tabs" role="tablist" aria-label="服务分类"></div>
+        <div class="search-pill glass-thin">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="service-search"
+            type="search"
+            enterkeyhint="search"
+            autocomplete="off"
+            placeholder="搜索服务… (⌘K / /)"
+            aria-label="搜索家庭服务"
+          >
+          <button type="button" id="search-clear" class="search-clear" aria-label="清空搜索" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <main id="groups-container" class="groups-container" aria-live="polite"></main>
+
+      <div id="empty-state" class="empty-state" hidden>
+        <p class="empty-title">未找到匹配的服务</p>
+        <p class="empty-desc">尝试清空搜索关键词或切换关键词再试</p>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" id="theme-mascot" class="theme-mascot" hidden aria-label="节日像素动画，点击互动" title="点我互动">
+    <canvas id="theme-mascot-canvas" width="64" height="56"></canvas>
+  </button>
+
+  <dialog id="admin-users-dialog" class="settings-dialog admin-dialog liquid-glass-card" closedby="any" aria-labelledby="admin-users-title">
+    <div class="settings-header">
+      <h1 id="admin-users-title" class="settings-title">账号与应用权限</h1>
+      <form method="dialog"><button class="icon-btn settings-close" aria-label="关闭账号管理">×</button></form>
+    </div>
+    <div class="settings-body">
+      <p class="settings-note">每个账号只能访问已勾选的应用；停用或更改权限会立即使该账号现有登录失效。</p>
+      <div id="admin-users-list" class="admin-users-list" aria-live="polite"></div>
+      <form id="admin-create-form" class="admin-create-form">
+        <h2 class="settings-section-title">新建账号</h2>
+        <div class="admin-create-fields">
+          <label>账号<input id="new-user-name" class="text-input" required minlength="2" maxlength="32" pattern="[A-Za-z0-9_-]+" autocomplete="off"></label>
+          <label>初始密码<input id="new-user-password" class="text-input" type="password" required minlength="8" maxlength="256" autocomplete="new-password"></label>
+        </div>
+        <div class="admin-apps-picker" id="new-user-apps"></div>
+        <p class="unlock-error" id="admin-create-error" role="alert"></p>
+        <button type="submit" class="button-primary"><span class="btn-label">创建账号</span></button>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="theme-settings-dialog" class="settings-dialog liquid-glass-card" closedby="any" aria-labelledby="settings-title">
+    <div class="settings-header">
+      <h1 id="settings-title" class="settings-title">外观与主题</h1>
+      <form method="dialog">
+        <button class="icon-btn settings-close" aria-label="关闭设置" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="settings-body">
+      <section class="settings-section" aria-labelledby="sec-theme">
+        <h2 id="sec-theme" class="settings-section-title">节日主题</h2>
+        <div class="theme-cards" role="radiogroup" aria-label="节日主题">
+          <button type="button" class="theme-card" role="radio" data-theme-value="auto" aria-checked="true">
+            <span class="theme-swatch swatch-auto" aria-hidden="true"></span>
+            <span class="theme-card-name">随日期自动</span>
+            <span class="theme-card-desc" id="auto-hint">当前命中：经典默认</span>
+          </button>
+          <button type="button" class="theme-card" role="radio" data-theme-value="default" aria-checked="false">
+            <span class="theme-swatch swatch-default" aria-hidden="true"></span>
+            <span class="theme-card-name">经典默认</span>
+            <span class="theme-card-desc">清透蓝白极光</span>
+          </button>
+          <button type="button" class="theme-card" role="radio" data-theme-value="christmas" aria-checked="false">
+            <span class="theme-swatch swatch-christmas" aria-hidden="true"></span>
+            <span class="theme-card-name">圣诞节</span>
+            <span class="theme-card-desc">红绿金 · 飘雪</span>
+          </button>
+          <button type="button" class="theme-card" role="radio" data-theme-value="newyear" aria-checked="false">
+            <span class="theme-swatch swatch-newyear" aria-hidden="true"></span>
+            <span class="theme-card-name">元旦</span>
+            <span class="theme-card-desc">星光金 · 烟花</span>
+          </button>
+          <button type="button" class="theme-card" role="radio" data-theme-value="halloween" aria-checked="false">
+            <span class="theme-swatch swatch-halloween" aria-hidden="true"></span>
+            <span class="theme-card-name">万圣节</span>
+            <span class="theme-card-desc">橙紫夜 · 微光</span>
+          </button>
+          <button type="button" class="theme-card" role="radio" data-theme-value="spring" aria-checked="false">
+            <span class="theme-swatch swatch-spring" aria-hidden="true"></span>
+            <span class="theme-card-name">春节</span>
+            <span class="theme-card-desc">中国红 · 金箔</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="sec-fx">
+        <h2 id="sec-fx" class="settings-section-title">节日特效</h2>
+        <div class="settings-row">
+          <span class="settings-row-label" id="fx-enabled-label">动效</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="fx-enabled-label">
+            <button type="button" class="seg-btn" role="radio" data-fx-enabled="1" aria-checked="true">开启</button>
+            <button type="button" class="seg-btn" role="radio" data-fx-enabled="0" aria-checked="false">关闭</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-row-label" id="fx-intensity-label">特效强度</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="fx-intensity-label">
+            <button type="button" class="seg-btn" role="radio" data-fx-intensity="subtle" aria-checked="false">柔和</button>
+            <button type="button" class="seg-btn" role="radio" data-fx-intensity="normal" aria-checked="true">标准</button>
+            <button type="button" class="seg-btn" role="radio" data-fx-intensity="rich" aria-checked="false">浓郁</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-section" aria-labelledby="sec-scheme">
+        <h2 id="sec-scheme" class="settings-section-title">明暗外观</h2>
+        <div class="segmented" role="radiogroup" aria-label="明暗外观">
+          <button type="button" class="seg-btn" role="radio" data-scheme="system" aria-checked="true">跟随系统</button>
+          <button type="button" class="seg-btn" role="radio" data-scheme="light" aria-checked="false">浅色</button>
+          <button type="button" class="seg-btn" role="radio" data-scheme="dark" aria-checked="false">深色</button>
+        </div>
+      </section>
+
+      <p class="settings-note">自动切换：万圣节 10/25–11/2 · 圣诞 12/10–12/28 · 元旦 12/29–1/5 · 春节 除夕至元宵</p>
+    </div>
+  </dialog>
+
+  <script src="./mascot.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

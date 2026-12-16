@@ -1,0 +1,152 @@
+{
+  "title": "家庭服务",
+  "subtitle": "家庭自建服务 · Home Lab",
+  "groups": [
+    {
+      "id": "mobility",
+      "title": "出行与车辆",
+      "items": [
+        {
+          "id": "teslamate-app",
+          "name": "TeslaMate App",
+          "subtitle": "车辆状态、行程、能耗与电池健康",
+          "external": "https://tesla.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:8083/",
+          "icon": "car",
+          "tint": "#0071e3"
+        },
+        {
+          "id": "teslamate",
+          "name": "TeslaMate",
+          "subtitle": "原生数据记录与地理围栏",
+          "external": "https://teslamate.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:4000/",
+          "icon": "map",
+          "tint": "#34c759"
+        },
+        {
+          "id": "grafana",
+          "name": "Grafana",
+          "subtitle": "深度行车与电池分析图表",
+          "external": "https://grafana.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:3001/",
+          "icon": "chart",
+          "tint": "#ff9500"
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "title": "影音与下载",
+      "items": [
+        {
+          "id": "jellyfin",
+          "name": "Jellyfin",
+          "subtitle": "私人家庭影库与剧集串流",
+          "external": "https://jellyfin.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:8096/",
+          "icon": "play",
+          "tint": "#7c5cff"
+        },
+        {
+          "id": "moviepilot",
+          "name": "MoviePilot",
+          "subtitle": "影视自动订阅与媒体库整理",
+          "external": "https://mp.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:3000/",
+          "icon": "film",
+          "tint": "#ff2d55"
+        },
+        {
+          "id": "musicdl",
+          "name": "MusicDL",
+          "subtitle": "音乐检索与无损曲库下载",
+          "external": "https://music.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:9000/",
+          "icon": "music",
+          "tint": "#ec4899"
+        },
+        {
+          "id": "qbittorrent",
+          "name": "qBittorrent",
+          "subtitle": "PT / BT 下载与做种管理",
+          "external": "https://qb.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:8085/",
+          "icon": "download",
+          "tint": "#0ea5e9"
+        },
+        {
+          "id": "yyy-music",
+          "name": "YYY Music",
+          "subtitle": "特斯拉车载音乐 App",
+          "external": "https://yyy.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:5557/",
+          "icon": "headphones",
+          "tint": "#14b8a6"
+        }
+      ]
+    },
+    {
+      "id": "kids",
+      "title": "学习与成长",
+      "items": [
+        {
+          "id": "littlesprout",
+          "name": "小芽学堂 LittleSprout",
+          "subtitle": "儿童学习 PWA：网课、绘本与思维导图",
+          "external": "https://study.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:8084/",
+          "icon": "book",
+          "tint": "#22c55e",
+          "externalAliases": [
+            "learn.nas.example.com"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "infra",
+      "title": "网络与系统管理",
+      "items": [
+        {
+          "id": "dsm",
+          "name": "群晖 DSM",
+          "subtitle": "DS918+ 文件与系统管理",
+          "external": "https://dsm.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:5000/",
+          "icon": "nas",
+          "tint": "#3b82f6"
+        },
+        {
+          "id": "ikuai",
+          "name": "爱快 iKuai",
+          "subtitle": "主路由、流控与 OpenVPN 管理",
+          "external": null,
+          "internal": "http://192.168.1.1:10086/",
+          "lanOnly": true,
+          "icon": "router",
+          "tint": "#10b981"
+        },
+        {
+          "id": "lucky",
+          "name": "Lucky 网关",
+          "subtitle": "泛域名 HTTPS 反代与证书管理",
+          "external": null,
+          "internal": "http://192.168.1.100:16601/",
+          "lanOnly": true,
+          "icon": "shield",
+          "tint": "#f59e0b"
+        },
+        {
+          "id": "pgadmin",
+          "name": "pgAdmin",
+          "subtitle": "PostgreSQL 数据库管理",
+          "external": "https://pgadmin.nas.example.com:18443/",
+          "internal": "http://192.168.1.100:5050/",
+          "icon": "database",
+          "tint": "#6366f1"
+        }
+      ]
+    }
+  ]
+}

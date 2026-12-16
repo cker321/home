@@ -1,0 +1,341 @@
+server_tokens off;
+client_max_body_size 100m;
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+include /etc/nginx/conf.d/secrets.inc;
+
+# 1. Home Portal & Unified SSO Auth Center (nas.example.com)
+server {
+    listen 127.0.0.1:18080 default_server;
+    server_name nas.example.com localhost;
+
+    root /etc/home-sso/portal;
+    index index.html;
+
+    # Enable WebAssembly streaming compilation & SharedArrayBuffer (crossOriginIsolated)
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    add_header Cross-Origin-Embedder-Policy "require-corp" always;
+    add_header Cross-Origin-Resource-Policy "same-origin" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    location /auth/ {
+        proxy_pass http://127.0.0.1:18081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    location ~* \.wasm$ {
+        default_type application/wasm;
+    }
+
+    location = /sw.js {
+        add_header Cache-Control "no-cache, no-store, must-revalidate" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        expires off;
+    }
+
+    location = /manifest.webmanifest {
+        default_type application/manifest+json;
+        add_header Cache-Control "no-cache" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# 2. TeslaMateApp (tesla.nas.example.com)
+server {
+    listen 127.0.0.1:18080;
+    server_name tesla.nas.example.com;
+
+    location = /_sso_verify {
+        internal;
+        proxy_pass http://127.0.0.1:18081/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location @sso_redirect {
+        return 302 https://nas.example.com:18443/?redirect=https://$host:18443$request_uri;
+    }
+
+    location @sso_api_401 {
+        default_type application/json;
+        add_header X-SSO-Auth-Required "1" always;
+        add_header Cache-Control "no-store" always;
+        return 401 '{"error":"SSO authentication required","loginUrl":"https://nas.example.com:18443/"}';
+    }
+
+    # Exempt PWA icons/manifest/sw so mobile home-screen metadata stays fetchable
+    location ~* ^/(manifest\.webmanifest|sw\.js|apple-touch-icon\.png|icon-192\.png|icon-512\.png|icon\.svg)$ {
+        proxy_pass http://127.0.0.1:8083;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    location /api/ {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_api_401;
+
+        proxy_pass http://127.0.0.1:8083;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-App-Token $tesla_app_token;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+    }
+
+    location / {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_redirect;
+
+        proxy_pass http://127.0.0.1:8083;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+}
+
+# 3. YYY Music Player (yyy.nas.example.com)
+server {
+    listen 127.0.0.1:18080;
+    server_name yyy.nas.example.com;
+
+    location = /_sso_verify {
+        internal;
+        proxy_pass http://127.0.0.1:18081/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location @sso_redirect {
+        return 302 https://nas.example.com:18443/?redirect=https://$host:18443$request_uri;
+    }
+
+    location @sso_api_401 {
+        default_type application/json;
+        add_header X-SSO-Auth-Required "1" always;
+        add_header Cache-Control "no-store" always;
+        return 401 '{"error":"SSO authentication required","loginUrl":"https://nas.example.com:18443/"}';
+    }
+
+    location /api/ {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_api_401;
+
+        proxy_pass http://127.0.0.1:5557;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+
+    location / {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_redirect;
+
+        proxy_pass http://127.0.0.1:5557;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+
+# 4. MusicDL Web (music.nas.example.com)
+server {
+    listen 127.0.0.1:18080;
+    server_name music.nas.example.com;
+
+    location = /_sso_verify {
+        internal;
+        proxy_pass http://127.0.0.1:18081/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location @sso_redirect {
+        return 302 https://nas.example.com:18443/?redirect=https://$host:18443$request_uri;
+    }
+
+    location @sso_api_401 {
+        default_type application/json;
+        add_header X-SSO-Auth-Required "1" always;
+        add_header Cache-Control "no-store" always;
+        return 401 '{"error":"SSO authentication required","loginUrl":"https://nas.example.com:18443/"}';
+    }
+
+    location /api/ {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_api_401;
+
+        proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+
+    location / {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_redirect;
+
+        proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+}
+
+# 5. TeslaMate Native Dashboard (teslamate.nas.example.com)
+server {
+    listen 127.0.0.1:18080;
+    server_name teslamate.nas.example.com;
+
+    location = /_sso_verify {
+        internal;
+        proxy_pass http://127.0.0.1:18081/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location @sso_redirect {
+        return 302 https://nas.example.com:18443/?redirect=https://$host:18443$request_uri;
+    }
+
+    location / {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_redirect;
+
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 3600s;
+    }
+}
+
+
+# 6. LittleSprout 小芽学堂 (study.nas.example.com / learn.nas.example.com)
+server {
+    listen 127.0.0.1:18080;
+    server_name study.nas.example.com learn.nas.example.com;
+
+    location = /_sso_verify {
+        internal;
+        proxy_pass http://127.0.0.1:18081/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    location @sso_redirect {
+        return 302 https://nas.example.com:18443/?redirect=https://$host:18443$request_uri;
+    }
+
+    location @sso_api_401 {
+        default_type application/json;
+        add_header X-SSO-Auth-Required "1" always;
+        add_header Cache-Control "no-store" always;
+        return 401 '{"error":"SSO authentication required","loginUrl":"https://nas.example.com:18443/"}';
+    }
+
+    location ~* ^/(manifest\.webmanifest|sw\.js|registerSW\.js|icons/.*)$ {
+        proxy_pass http://127.0.0.1:8084;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+    }
+
+    location /api/ {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_api_401;
+        proxy_pass http://127.0.0.1:8084;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_max_temp_file_size 0;
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 3600s;
+        proxy_read_timeout 3600s;
+    }
+
+    location / {
+        auth_request /_sso_verify;
+        error_page 401 = @sso_redirect;
+        proxy_pass http://127.0.0.1:8084;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+}

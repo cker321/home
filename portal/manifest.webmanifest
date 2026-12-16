@@ -1,0 +1,30 @@
+{
+  "name": "家庭服务门户",
+  "short_name": "家庭门户",
+  "description": "家庭自建服务统一 SSO 门户",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon-192.png?v=home2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png?v=home2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg?v=home2",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
