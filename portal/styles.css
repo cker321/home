@@ -1442,6 +1442,10 @@ body {
   z-index: 25;
 }
 
+.theme-fx-canvas[hidden] {
+  display: none;
+}
+
 /* ===== Festival Header Garland & Page Decorations ===== */
 .theme-garland {
   position: absolute;

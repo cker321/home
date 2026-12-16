@@ -52,6 +52,7 @@
   const themeMascot = document.getElementById('theme-mascot');
   const mascotCanvas = document.getElementById('theme-mascot-canvas');
   const fxCanvas = document.getElementById('theme-fx-canvas');
+  const fxFallbackCanvas = document.getElementById('theme-fx-fallback-canvas');
   const settingsBtn = document.getElementById('settings-btn');
   const lockSettingsBtn = document.getElementById('lock-settings-btn');
   const settingsDialog = document.getElementById('theme-settings-dialog');
@@ -642,7 +643,31 @@
     }
   }
 
-  const fxEngine = new ThemeFxEngine(fxCanvas);
+  let fxEngine;
+  let fxUsesFallback = false;
+  function useCanvasFxFallback() {
+    if (fxUsesFallback) return;
+    fxUsesFallback = true;
+    fxCanvas.hidden = true;
+    fxFallbackCanvas.hidden = false;
+    fxEngine = new ThemeFxEngine(fxFallbackCanvas);
+    fxEngine.refreshColors();
+    fxEngine.setIntensity(getFxIntensityPref());
+    fxEngine.setEnabled(getFxEnabledPref());
+    fxEngine.setTheme(resolveEffectiveTheme());
+    console.warn('WebGL effects unavailable; using the Canvas 2D fallback.');
+  }
+
+  if (window.PortalGpuFxEngine) {
+    try {
+      fxEngine = new window.PortalGpuFxEngine(fxCanvas, useCanvasFxFallback);
+    } catch (error) {
+      console.warn('WebGL effects failed to initialize; using the Canvas 2D fallback.', error);
+      useCanvasFxFallback();
+    }
+  } else {
+    useCanvasFxFallback();
+  }
   const festiveApi = window.PortalFestive || null;
   const mascotEngine = festiveApi && mascotCanvas
     ? new festiveApi.PixelMascotEngine(mascotCanvas)

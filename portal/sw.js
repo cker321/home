@@ -1,10 +1,11 @@
 
-const CACHE_NAME = 'home-portal-v13';
+const CACHE_NAME = 'home-portal-v14';
 const SHELL_URLS = [
   './',
   './index.html',
   './styles.css',
   './mascot.js',
+  './fx-webgl.js',
   './app.js',
   './fx-kernel.wasm',
   './manifest.webmanifest',
