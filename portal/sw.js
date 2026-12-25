@@ -1,5 +1,5 @@
 
-const CACHE_NAME = 'home-portal-v14';
+const CACHE_NAME = 'home-portal-v21';
 const SHELL_URLS = [
   './',
   './index.html',
@@ -40,6 +40,7 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/' ||
     url.pathname.endsWith('/index.html') ||
     url.pathname.endsWith('/mascot.js') ||
+    url.pathname.endsWith('/fx-webgl.js') ||
     url.pathname.endsWith('/app.js') ||
     url.pathname.endsWith('/styles.css') ||
     url.pathname.endsWith('/fx-kernel.wasm') ||

@@ -1,0 +1,46 @@
+{
+  "title": "软件中心",
+  "subtitle": "NAS 本地常用软件与系统镜像高速下载",
+  "groups": [
+    {
+      "id": "design",
+      "title": "设计与创作",
+      "items": [
+        {
+          "id": "sw-photoshop-2026",
+          "type": "software",
+          "name": "Adobe Photoshop 2026",
+          "subtitle": "图像处理与平面设计套件（Multilingual ISO）",
+          "version": "2026 u12",
+          "platform": "Windows x64",
+          "path": "Photoshop.2026",
+          "guide": "photoshop-2026.md",
+          "icon": "layers",
+          "tint": "#31a8ff"
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "系统镜像",
+      "items": [
+        {
+          "id": "sw-windows-11-25h2",
+          "type": "software",
+          "name": "Windows 11 25H2 商业版",
+          "subtitle": "简体中文 x64 官方原版镜像（2026 年 1 月更新）",
+          "version": "25H2",
+          "platform": "Windows x64 · ISO",
+          "path": "zh-cn_windows_11_business_editions_version_25h2_updated_jan_2026_x64_dvd_ef881f01.iso",
+          "guide": "windows-11-25h2.md",
+          "icon": "window",
+          "tint": "#0078d4"
+        }
+      ]
+    }
+  ],
+  "lanShare": {
+    "windows": "\\\\192.168.1.100\\space\\qbdownload",
+    "macos": "/Volumes/space/qbdownload"
+  }
+}

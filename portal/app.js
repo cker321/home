@@ -26,14 +26,24 @@
 
   const greetingText = document.getElementById('greeting-text');
   const dateText = document.getElementById('date-text');
+  const viewSwitcher = document.getElementById('view-switcher');
+  const viewButtons = Array.from(document.querySelectorAll('#view-switcher [data-view]'));
+  const netModeControl = document.getElementById('net-mode-control');
+  const servicesSectionView = document.getElementById('services-section-view');
+  const softwareSectionView = document.getElementById('software-section-view');
   const categoryTabs = document.getElementById('category-tabs');
+  const softwareCategoryTabs = document.getElementById('software-category-tabs');
   const modeButtons = Array.from(document.querySelectorAll('.seg-btn[data-mode]'));
   const themeToggleBtn = document.getElementById('theme-toggle');
   const lockBtn = document.getElementById('lock-btn');
   const searchInput = document.getElementById('service-search');
   const searchClearBtn = document.getElementById('search-clear');
+  const softwareSearchInput = document.getElementById('software-search');
+  const softwareSearchClearBtn = document.getElementById('software-search-clear');
   const groupsContainer = document.getElementById('groups-container');
+  const softwareGroupsContainer = document.getElementById('software-groups-container');
   const emptyState = document.getElementById('empty-state');
+  const softwareEmptyState = document.getElementById('software-empty-state');
 
   const THEME_KEY = 'home_portal_theme';
   const FX_ENABLED_KEY = 'home_portal_fx_enabled';
@@ -56,6 +66,22 @@
   const settingsBtn = document.getElementById('settings-btn');
   const lockSettingsBtn = document.getElementById('lock-settings-btn');
   const settingsDialog = document.getElementById('theme-settings-dialog');
+  const softwareDialog = document.getElementById('software-dialog');
+  const softwareDialogIcon = document.getElementById('software-dialog-icon');
+  const softwareDialogTitle = document.getElementById('software-dialog-title');
+  const softwareDialogSubtitle = document.getElementById('software-dialog-subtitle');
+  const softwareMetaBar = document.getElementById('software-meta-bar');
+  const softwareGuideContent = document.getElementById('software-guide-content');
+  const softwareGuideEditBtn = document.getElementById('software-guide-edit-btn');
+  const softwareGuideEditor = document.getElementById('software-guide-editor');
+  const softwareGuideTextarea = document.getElementById('software-guide-textarea');
+  const softwareGuideCancelBtn = document.getElementById('software-guide-cancel-btn');
+  const softwareGuideSaveBtn = document.getElementById('software-guide-save-btn');
+  const softwareFilesSection = document.getElementById('software-files-section');
+  const softwareFilesList = document.getElementById('software-files-list');
+  const softwareStatus = document.getElementById('software-status');
+  const softwareCopyAiBtn = document.getElementById('software-copy-ai-btn');
+  const softwareDownloadBtn = document.getElementById('software-download-btn');
   const themeCards = Array.from(document.querySelectorAll('.theme-card[data-theme-value]'));
   const autoHint = document.getElementById('auto-hint');
   const fxEnabledButtons = Array.from(document.querySelectorAll('[data-fx-enabled]'));
@@ -63,11 +89,16 @@
   const schemeButtons = Array.from(document.querySelectorAll('.settings-dialog [data-scheme]'));
 
   let portalData = null;
+  let softwareData = null;
   let currentUsername = '';
   let currentIsAdmin = false;
   let availableApps = [];
+  let appOptions = [];
+  let softwareOptions = [];
   let currentMode = detectInitialMode();
+  let activeView = 'services';
   let activeGroupId = 'all';
+  let activeSoftwareGroupId = 'all';
   let clockTimer = null;
 
   function detectInitialMode() {
@@ -139,7 +170,7 @@
             window.location.replace(target);
             return;
           }
-          showPortal(body.services, body.username, body.isAdmin);
+          showPortal(body.services, body.software, body.username, body.isAdmin);
           return;
         }
       }
@@ -247,6 +278,7 @@
       this.width = 0;
       this.height = 0;
       this.resizeTimer = 0;
+      this.frameListener = null;
 
       this.handleResize = this.handleResize.bind(this);
       this.tick = this.tick.bind(this);
@@ -281,6 +313,10 @@
       this.canvas.style.height = `${this.height}px`;
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       this.reseed();
+    }
+
+    setFrameListener(fn) {
+      this.frameListener = typeof fn === 'function' ? fn : null;
     }
 
     setTheme(theme) {
@@ -640,17 +676,33 @@
           ctx.restore();
         }
       }
+      if (this.frameListener) this.frameListener(ts);
     }
   }
 
   let fxEngine;
   let fxUsesFallback = false;
+  const festiveApi = window.PortalFestive || null;
+  const garlandEngine = festiveApi && festiveApi.GarlandCanvasEngine
+    ? new festiveApi.GarlandCanvasEngine()
+    : null;
+  const mascotEngine = festiveApi && mascotCanvas
+    ? new festiveApi.PixelMascotEngine(mascotCanvas)
+    : null;
+  if (mascotEngine && mascotEngine.setExternalClock) mascotEngine.setExternalClock(true);
+
+  function onSharedFrame(ts) {
+    if (garlandEngine) garlandEngine.step(ts);
+    if (mascotEngine && mascotEngine.step) mascotEngine.step(ts);
+  }
+
   function useCanvasFxFallback() {
     if (fxUsesFallback) return;
     fxUsesFallback = true;
     fxCanvas.hidden = true;
     fxFallbackCanvas.hidden = false;
     fxEngine = new ThemeFxEngine(fxFallbackCanvas);
+    fxEngine.setFrameListener(onSharedFrame);
     fxEngine.refreshColors();
     fxEngine.setIntensity(getFxIntensityPref());
     fxEngine.setEnabled(getFxEnabledPref());
@@ -661,6 +713,7 @@
   if (window.PortalGpuFxEngine) {
     try {
       fxEngine = new window.PortalGpuFxEngine(fxCanvas, useCanvasFxFallback);
+      fxEngine.setFrameListener(onSharedFrame);
     } catch (error) {
       console.warn('WebGL effects failed to initialize; using the Canvas 2D fallback.', error);
       useCanvasFxFallback();
@@ -668,14 +721,22 @@
   } else {
     useCanvasFxFallback();
   }
-  const festiveApi = window.PortalFestive || null;
-  const mascotEngine = festiveApi && mascotCanvas
-    ? new festiveApi.PixelMascotEngine(mascotCanvas)
-    : null;
   if (themeMascot && mascotEngine) {
     themeMascot.addEventListener('click', () => mascotEngine.triggerReaction());
   }
   let lastAutoDateKey = '';
+
+  function syncActiveGarland() {
+    if (!garlandEngine) return;
+    const lockActive = portalView.hidden;
+    const activeEl = lockActive ? lockGarland : themeGarland;
+    const inactiveEl = lockActive ? themeGarland : lockGarland;
+    const uid = lockActive ? 'lock' : 'nav';
+    if (inactiveEl && activeEl !== inactiveEl) inactiveEl.innerHTML = '';
+    if (!activeEl) return;
+    garlandEngine.mount(activeEl, resolveEffectiveTheme(), uid);
+    garlandEngine.setAnimated(getFxEnabledPref());
+  }
 
   function applyTheme() {
     const effective = resolveEffectiveTheme();
@@ -690,8 +751,7 @@
     fxEngine.setTheme(effective);
 
     if (festiveApi) {
-      if (themeGarland) themeGarland.innerHTML = festiveApi.renderGarlandSvg(effective, 'nav');
-      if (lockGarland) lockGarland.innerHTML = festiveApi.renderGarlandSvg(effective, 'lock');
+      syncActiveGarland();
       const ornamentHtml = festiveApi.renderBrandOrnamentSvg(effective);
       for (const el of brandOrnaments) {
         el.innerHTML = ornamentHtml;
@@ -780,19 +840,21 @@
   }
 
   // Safari fallback for <dialog closedby="any"> click-outside dismissal
-  if (settingsDialog && !('closedBy' in HTMLDialogElement.prototype)) {
-    let pressedOutside = false;
-    const outside = (e) => {
-      const r = settingsDialog.getBoundingClientRect();
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const outside = (e, dialog) => {
+      const r = dialog.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-    settingsDialog.addEventListener('pointerdown', (e) => {
-      pressedOutside = outside(e);
-    });
-    settingsDialog.addEventListener('pointerup', (e) => {
-      if (pressedOutside && outside(e)) settingsDialog.close();
-      pressedOutside = false;
-    });
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      let pressedOutside = false;
+      dialog.addEventListener('pointerdown', (e) => {
+        pressedOutside = outside(e, dialog);
+      });
+      dialog.addEventListener('pointerup', (e) => {
+        if (pressedOutside && outside(e, dialog)) dialog.close();
+        pressedOutside = false;
+      });
+    }
   }
 
   function createIconSvg(name) {
@@ -868,6 +930,23 @@
         ['path', { d: 'M12 6.5c-1.6-1.2-3.6-1.8-6-1.8H3v13h3c2.4 0 4.4.6 6 1.8 1.6-1.2 3.6-1.8 6-1.8h3v-13h-3c-2.4 0-4.4.6-6 1.8z' }],
         ['path', { d: 'M12 6.5v13' }],
       ],
+      layers: [
+        ['polygon', { points: '12 2 2 7 12 12 22 7 12 2' }],
+        ['polyline', { points: '2 17 12 22 22 17' }],
+        ['polyline', { points: '2 12 12 17 22 12' }],
+      ],
+      window: [
+        ['rect', { x: '3', y: '3', width: '8', height: '8', rx: '1.2' }],
+        ['rect', { x: '13', y: '3', width: '8', height: '8', rx: '1.2' }],
+        ['rect', { x: '3', y: '13', width: '8', height: '8', rx: '1.2' }],
+        ['rect', { x: '13', y: '13', width: '8', height: '8', rx: '1.2' }],
+      ],
+      package: [
+        ['path', { d: 'm7.5 4.27 9 5.15' }],
+        ['path', { d: 'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z' }],
+        ['path', { d: 'm3.3 7 8.7 5 8.7-5' }],
+        ['path', { d: 'M12 22V12' }],
+      ],
     };
 
     const defs = paths[name] || paths.nas;
@@ -899,6 +978,609 @@
     svg.appendChild(p1);
     svg.appendChild(p2);
     return svg;
+  }
+
+  function createDownloadIconSvg() {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('class', 'card-arrow');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const p1 = document.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
+    const p2 = document.createElementNS(SVG_NS, 'polyline');
+    p2.setAttribute('points', '7 10 12 15 17 10');
+    const p3 = document.createElementNS(SVG_NS, 'line');
+    p3.setAttribute('x1', '12');
+    p3.setAttribute('y1', '15');
+    p3.setAttribute('x2', '12');
+    p3.setAttribute('y2', '3');
+    svg.append(p1, p2, p3);
+    return svg;
+  }
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '未知大小';
+    if (bytes === 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    const val = bytes / (1024 ** idx);
+    return `${val >= 100 || idx === 0 ? val.toFixed(0) : val.toFixed(val >= 10 ? 1 : 2)} ${units[idx]}`;
+  }
+
+  function triggerDownload(url, filename) {
+    const link = document.createElement('a');
+    link.href = url;
+    if (filename) link.download = filename;
+    link.rel = 'noopener';
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function appendInlineMarkdown(parent, text) {
+    const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parent.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const token = match[0];
+      if (token.startsWith('`') && token.endsWith('`')) {
+        const code = document.createElement('code');
+        code.textContent = token.slice(1, -1);
+        parent.appendChild(code);
+      } else if (token.startsWith('**') && token.endsWith('**')) {
+        const strong = document.createElement('strong');
+        strong.textContent = token.slice(2, -2);
+        parent.appendChild(strong);
+      } else if (token.startsWith('*') && token.endsWith('*')) {
+        const em = document.createElement('em');
+        em.textContent = token.slice(1, -1);
+        parent.appendChild(em);
+      } else if (token.startsWith('[')) {
+        const m = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+        if (m) {
+          let safeHref = null;
+          try {
+            const parsed = new URL(m[2].trim(), window.location.href);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+              safeHref = parsed.toString();
+            }
+          } catch {}
+          if (safeHref) {
+            const a = document.createElement('a');
+            a.href = safeHref;
+            a.textContent = m[1];
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            parent.appendChild(a);
+          } else {
+            parent.appendChild(document.createTextNode(m[1]));
+          }
+        } else {
+          parent.appendChild(document.createTextNode(token));
+        }
+      }
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
+  function renderMarkdownToElement(mdText, container) {
+    container.textContent = '';
+    const raw = typeof mdText === 'string' ? mdText.replace(/\r\n?/g, '\n') : '';
+    if (!raw.trim()) {
+      const empty = document.createElement('p');
+      empty.className = 'software-empty-guide';
+      empty.textContent = '暂无安装说明，可直接点击下方按钮下载。';
+      container.appendChild(empty);
+      return;
+    }
+
+    const lines = raw.split('\n');
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) {
+        i += 1;
+        continue;
+      }
+
+      if (line.trim().startsWith('```')) {
+        const codeLines = [];
+        i += 1;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.textContent = codeLines.join('\n');
+        pre.appendChild(code);
+        container.appendChild(pre);
+        continue;
+      }
+
+      const heading = line.match(/^(#{1,3})\s+(.+)$/);
+      if (heading) {
+        const level = Math.min(heading[1].length + 2, 5);
+        const h = document.createElement(`h${level}`);
+        appendInlineMarkdown(h, heading[2].trim());
+        container.appendChild(h);
+        i += 1;
+        continue;
+      }
+
+      if (/^(?:---|\*\*\*|___)\s*$/.test(line.trim())) {
+        container.appendChild(document.createElement('hr'));
+        i += 1;
+        continue;
+      }
+
+      if (/^\s*>\s?/.test(line)) {
+        const quoteLines = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
+          i += 1;
+        }
+        const bq = document.createElement('blockquote');
+        quoteLines.forEach((ql, idx) => {
+          if (idx > 0) bq.appendChild(document.createElement('br'));
+          appendInlineMarkdown(bq, ql);
+        });
+        container.appendChild(bq);
+        continue;
+      }
+
+      if (/^\s*[-*+]\s+/.test(line)) {
+        const ul = document.createElement('ul');
+        while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+          const li = document.createElement('li');
+          appendInlineMarkdown(li, lines[i].replace(/^\s*[-*+]\s+/, ''));
+          ul.appendChild(li);
+          i += 1;
+        }
+        container.appendChild(ul);
+        continue;
+      }
+
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const ol = document.createElement('ol');
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          const li = document.createElement('li');
+          appendInlineMarkdown(li, lines[i].replace(/^\s*\d+\.\s+/, ''));
+          ol.appendChild(li);
+          i += 1;
+        }
+        container.appendChild(ol);
+        continue;
+      }
+
+      const paraLines = [];
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !lines[i].trim().startsWith('```') &&
+        !/^(#{1,3})\s+/.test(lines[i]) &&
+        !/^(?:---|\*\*\*|___)\s*$/.test(lines[i].trim()) &&
+        !/^\s*>\s?/.test(lines[i]) &&
+        !/^\s*[-*+]\s+/.test(lines[i]) &&
+        !/^\s*\d+\.\s+/.test(lines[i])
+      ) {
+        paraLines.push(lines[i].trim());
+        i += 1;
+      }
+      const p = document.createElement('p');
+      paraLines.forEach((pl, idx) => {
+        if (idx > 0) p.appendChild(document.createElement('br'));
+        appendInlineMarkdown(p, pl);
+      });
+      container.appendChild(p);
+    }
+  }
+
+  let softwareRequestSeq = 0;
+  let activeSoftwareItem = null;
+  let activeSoftwareDetail = null;
+  let activeGuideRaw = '';
+  let copyAiResetTimer = 0;
+
+  function buildTokenizedUrl(rawUrl, dlToken) {
+    if (!rawUrl) return '';
+    try {
+      const u = new URL(rawUrl, window.location.href);
+      if (dlToken) u.searchParams.set('dl_token', dlToken);
+      return u.toString();
+    } catch {
+      return rawUrl;
+    }
+  }
+
+  function buildAiInstallPrompt(item, detail, guideText, dlToken) {
+    const lines = [
+      '请帮我在当前电脑上下载并安装以下软件。执行挂载、提权、修改系统设置或安装操作前，请先向我确认。',
+      '',
+      '## 软件信息',
+      `- 名称：${item?.name || detail?.name || '未知软件'}`,
+    ];
+    const version = item?.version || detail?.version;
+    if (version) lines.push(`- 版本：${version}`);
+    const platform = item?.platform || detail?.platform;
+    if (platform) lines.push(`- 适用平台：${platform}`);
+    const subtitle = item?.subtitle || detail?.subtitle;
+    if (subtitle) lines.push(`- 说明：${subtitle}`);
+
+    lines.push('', '## 下载地址与获取方式（临时下载链接 30 分钟内有效，支持断点续传）');
+    if (detail?.exists && detail.kind === 'file') {
+      const fname = detail.filename || item?.name || 'installer';
+      const dlUrl = buildTokenizedUrl(detail.downloadUrl, dlToken);
+      lines.push(`- 文件名：\`${fname}\`（${formatBytes(detail.size)}）`);
+      if (dlUrl) {
+        lines.push(`- 临时下载链接：${dlUrl}`);
+        lines.push('- 直接下载命令（支持断点续传）：');
+        lines.push('```sh');
+        lines.push(`curl -fL -C - -o "${fname}" "${dlUrl}"`);
+        lines.push('```');
+      }
+      lines.push(`- 浏览器默认下载路径：macOS/Linux \`~/Downloads/${fname}\` · Windows \`%USERPROFILE%\\Downloads\\${fname}\``);
+    } else if (detail?.exists && detail.kind === 'directory') {
+      const dirname = detail.dirname || item?.id || 'software';
+      const files = Array.isArray(detail.files) ? detail.files : [];
+      lines.push(`- 目录名：\`${dirname}\`（共 ${detail.fileCount ?? files.length} 个文件，总大小 ${formatBytes(detail.totalSize)}）`);
+      if (detail.archiveUrl) {
+        const archiveUrl = buildTokenizedUrl(detail.archiveUrl, dlToken);
+        lines.push(`- 整包 ZIP 下载链接：${archiveUrl}`);
+      }
+      const installerExts = /\.(iso|exe|msi|dmg|pkg|zip|7z|rar|tar\.gz|appimage)$/i;
+      let mainFile = null;
+      if (files.length > 0) {
+        const candidates = files.filter((f) => installerExts.test(f.name || f.relPath || ''));
+        const pool = candidates.length > 0 ? candidates : files;
+        mainFile = pool.reduce((best, cur) => ((cur.size || 0) > (best?.size || 0) ? cur : best), pool[0]);
+        lines.push('- 文件清单与直链：');
+        for (const entry of files) {
+          const entryUrl = buildTokenizedUrl(entry.downloadUrl, dlToken);
+          const tag = mainFile && entry === mainFile ? '（主安装包）' : '';
+          lines.push(`  - \`${entry.relPath || entry.name}\`（${formatBytes(entry.size)}）${tag}：${entryUrl}`);
+        }
+        if (mainFile) {
+          const mainUrl = buildTokenizedUrl(mainFile.downloadUrl, dlToken);
+          const mainName = mainFile.name || 'installer';
+          lines.push('- 推荐下载主安装包命令（支持断点续传，最快最稳）：');
+          lines.push('```sh');
+          lines.push(`curl -fL -C - -o "${mainName}" "${mainUrl}"`);
+          lines.push('```');
+        }
+      }
+    } else {
+      lines.push('- 暂未获取到文件列表，请先向我确认下载后的安装包路径。');
+    }
+
+    const lanPaths = detail?.lanPaths;
+    if (lanPaths && (lanPaths.windows || lanPaths.macos)) {
+      lines.push('', '### 内网 NAS 共享路径（若本机在家庭内网，直接复制通常更快）');
+      if (lanPaths.windows) lines.push(`- Windows SMB：\`${lanPaths.windows}\``);
+      if (lanPaths.macos) lines.push(`- macOS 挂载路径：\`${lanPaths.macos}\``);
+    }
+
+    lines.push('', '## 安装与使用说明');
+    const trimmedGuide = (guideText || '').trim();
+    lines.push(trimmedGuide || '暂无额外说明，请根据文件类型与当前操作系统提供安全的安装步骤。');
+
+    lines.push(
+      '',
+      '## 执行步骤',
+      '1. 先检查 `~/Downloads`（Windows 为 `%USERPROFILE%\\Downloads`）是否已有安装包，或在家庭内网直接检查上述 NAS 共享路径；若无则使用上面的临时下载链接下载到下载目录。',
+      '2. 若存在 `.sha256` / `.md5` 校验文件，协助校验安装包完整性。',
+      '3. **选择安装目录（Windows 重要）**：如果当前系统是 Windows，**一般不要直接安装在 `C:` 盘**。请先读取本机所有可用盘符及剩余空间（如 `D:`、`E:` 等），列出供我选择并推荐空间充足的非 `C:` 盘路径（例如 `D:\\Software\\<软件名>` 或 `D:\\Program Files\\<软件名>`）；若目标文件夹不存在，经我确认后自动创建（仅当没有其他可用盘符或我明确指定时才安装到 `C:` 盘）。',
+      '4. 按安装说明逐步协助安装，遇到需要管理员权限、挂载镜像或图形界面确认时，先向我说明并等待确认。',
+      '5. 安装完成后简单告知结果及是否可以清理临时安装包。'
+    );
+    return lines.join('\n');
+  }
+
+  async function copyTextToClipboard(text, fallbackHost) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {}
+    }
+    const host = fallbackHost || document.body;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.opacity = '0';
+    host.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
+
+  if (softwareCopyAiBtn) {
+    softwareCopyAiBtn.addEventListener('click', async () => {
+      if (!activeSoftwareItem) return;
+      const labelEl = softwareCopyAiBtn.querySelector('.btn-label');
+      softwareCopyAiBtn.disabled = true;
+      if (labelEl) labelEl.textContent = '生成链接中…';
+      let dlToken = '';
+      try {
+        const res = await fetch(`./auth/software/${encodeURIComponent(activeSoftwareItem.id)}/dl-token`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.token) {
+          throw new Error(body.error || '签发临时下载链接失败');
+        }
+        dlToken = body.token;
+      } catch (error) {
+        softwareStatus.textContent = error.message || '签发临时下载链接失败';
+        softwareCopyAiBtn.disabled = false;
+        if (labelEl) labelEl.textContent = '复制给 AI 下载安装';
+        return;
+      }
+      softwareCopyAiBtn.disabled = false;
+      const promptText = buildAiInstallPrompt(activeSoftwareItem, activeSoftwareDetail, activeGuideRaw, dlToken);
+      const ok = await copyTextToClipboard(promptText, softwareDialog);
+      window.clearTimeout(copyAiResetTimer);
+      if (ok) {
+        if (labelEl) labelEl.textContent = '已复制 ✓';
+        softwareStatus.textContent = '已复制含 30 分钟临时下载链接的 AI 安装指令';
+        copyAiResetTimer = window.setTimeout(() => {
+          if (labelEl) labelEl.textContent = '复制给 AI 下载安装';
+        }, 2000);
+      } else {
+        if (labelEl) labelEl.textContent = '复制给 AI 下载安装';
+        softwareStatus.textContent = '复制失败，请检查浏览器剪贴板权限';
+      }
+    });
+  }
+
+  function setDownloadLinkState(url, filename, label) {
+    if (!softwareDownloadBtn) return;
+    const btnLabel = softwareDownloadBtn.querySelector('.btn-label');
+    if (btnLabel && label) btnLabel.textContent = label;
+    if (url) {
+      softwareDownloadBtn.href = url;
+      if (filename) {
+        softwareDownloadBtn.setAttribute('download', filename);
+      } else {
+        softwareDownloadBtn.removeAttribute('download');
+      }
+      softwareDownloadBtn.setAttribute('aria-disabled', 'false');
+      softwareDownloadBtn.removeAttribute('tabindex');
+    } else {
+      softwareDownloadBtn.removeAttribute('href');
+      softwareDownloadBtn.removeAttribute('download');
+      softwareDownloadBtn.setAttribute('aria-disabled', 'true');
+      softwareDownloadBtn.setAttribute('tabindex', '-1');
+    }
+  }
+
+  function setGuideEditorOpen(open) {
+    if (!softwareGuideEditor || !softwareGuideContent || !softwareGuideEditBtn) return;
+    softwareGuideEditor.hidden = !open;
+    softwareGuideContent.hidden = open;
+    softwareGuideEditBtn.textContent = open ? '预览说明' : '编辑说明';
+    if (open) {
+      softwareGuideTextarea.value = activeGuideRaw;
+      softwareGuideTextarea.focus();
+    }
+  }
+
+  if (softwareDownloadBtn) {
+    softwareDownloadBtn.addEventListener('click', (e) => {
+      if (softwareDownloadBtn.getAttribute('aria-disabled') === 'true' || !softwareDownloadBtn.getAttribute('href')) {
+        e.preventDefault();
+        return;
+      }
+      softwareStatus.textContent = '已开始下载，可继续查看说明';
+    });
+  }
+
+  if (softwareGuideEditBtn) {
+    softwareGuideEditBtn.addEventListener('click', () => {
+      if (!currentIsAdmin || !activeSoftwareItem) return;
+      const isEditing = !softwareGuideEditor.hidden;
+      setGuideEditorOpen(!isEditing);
+    });
+  }
+
+  if (softwareGuideCancelBtn) {
+    softwareGuideCancelBtn.addEventListener('click', () => {
+      setGuideEditorOpen(false);
+    });
+  }
+
+  if (softwareGuideSaveBtn) {
+    softwareGuideSaveBtn.addEventListener('click', async () => {
+      if (!currentIsAdmin || !activeSoftwareItem) return;
+      const content = softwareGuideTextarea.value;
+      softwareGuideSaveBtn.disabled = true;
+      softwareStatus.textContent = '正在保存说明…';
+      try {
+        const res = await fetch(`./auth/software/${encodeURIComponent(activeSoftwareItem.id)}/guide`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || '保存说明失败');
+        activeGuideRaw = body.guide ?? content;
+        renderMarkdownToElement(activeGuideRaw, softwareGuideContent);
+        setGuideEditorOpen(false);
+        const hasGuideNow = activeGuideRaw.trim().length > 0;
+        for (const g of softwareData?.groups || []) {
+          const entry = (g.items || []).find((x) => x.id === activeSoftwareItem.id);
+          if (entry) entry.hasGuide = hasGuideNow;
+        }
+        renderSoftwareGroups({ animate: false });
+        softwareStatus.textContent = '说明已保存';
+      } catch (error) {
+        softwareStatus.textContent = error.message || '保存说明失败';
+      } finally {
+        softwareGuideSaveBtn.disabled = false;
+      }
+    });
+  }
+
+  async function openSoftwareDialog(item) {
+    if (!softwareDialog) return;
+    const seq = ++softwareRequestSeq;
+    activeSoftwareItem = item;
+    activeSoftwareDetail = null;
+    activeGuideRaw = '';
+    if (softwareCopyAiBtn) {
+      softwareCopyAiBtn.disabled = true;
+      const copyLabel = softwareCopyAiBtn.querySelector('.btn-label');
+      if (copyLabel) copyLabel.textContent = '复制给 AI 下载安装';
+    }
+    window.clearTimeout(copyAiResetTimer);
+
+    softwareDialogIcon.textContent = '';
+    softwareDialogIcon.style.setProperty('--card-tint', item.tint || '#0071e3');
+    softwareDialogIcon.appendChild(createIconSvg(item.icon || 'package'));
+    softwareDialogTitle.textContent = item.name || item.id;
+    const subParts = [item.subtitle, item.platform].filter(Boolean);
+    softwareDialogSubtitle.textContent = subParts.join(' · ');
+
+    softwareMetaBar.textContent = '';
+    const loadingPill = document.createElement('span');
+    loadingPill.className = 'software-meta-pill';
+    loadingPill.textContent = '正在读取文件信息与安装说明…';
+    softwareMetaBar.appendChild(loadingPill);
+
+    softwareGuideContent.textContent = '';
+    const guideLoading = document.createElement('p');
+    guideLoading.className = 'software-empty-guide';
+    guideLoading.textContent = '正在加载说明…';
+    softwareGuideContent.appendChild(guideLoading);
+    if (softwareGuideEditBtn) softwareGuideEditBtn.hidden = true;
+    setGuideEditorOpen(false);
+
+    softwareFilesSection.hidden = true;
+    softwareFilesList.textContent = '';
+    softwareStatus.textContent = '';
+    setDownloadLinkState(null, '', '开始下载');
+
+    if (!softwareDialog.open) softwareDialog.showModal();
+
+    try {
+      const res = await fetch(`./auth/software/${encodeURIComponent(item.id)}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
+      if (seq !== softwareRequestSeq) return;
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || '读取软件信息失败');
+      }
+
+      activeSoftwareDetail = body;
+      activeGuideRaw = typeof body.guide === 'string' ? body.guide : '';
+      if (softwareGuideEditBtn) softwareGuideEditBtn.hidden = !currentIsAdmin;
+      if (softwareCopyAiBtn) softwareCopyAiBtn.disabled = false;
+
+      softwareMetaBar.textContent = '';
+      if (!body.exists) {
+        const warn = document.createElement('div');
+        warn.className = 'software-meta-warning';
+        warn.textContent = 'NAS 目录中暂未找到对应文件或目录，请检查挂载路径与配置。';
+        softwareMetaBar.appendChild(warn);
+      } else if (body.kind === 'file') {
+        const namePill = document.createElement('span');
+        namePill.className = 'software-meta-pill';
+        namePill.textContent = body.filename || item.name;
+        const sizePill = document.createElement('span');
+        sizePill.className = 'software-meta-pill';
+        sizePill.textContent = `大小：${formatBytes(body.size)}`;
+        softwareMetaBar.append(namePill, sizePill);
+
+        if (body.downloadUrl) {
+          setDownloadLinkState(body.downloadUrl, body.filename || '', '开始下载');
+        }
+      } else if (body.kind === 'directory') {
+        const dirPill = document.createElement('span');
+        dirPill.className = 'software-meta-pill';
+        dirPill.textContent = `目录：${body.dirname || item.name}`;
+        const countPill = document.createElement('span');
+        countPill.className = 'software-meta-pill';
+        countPill.textContent = `共 ${body.fileCount ?? (body.files || []).length} 个文件`;
+        const sizePill = document.createElement('span');
+        sizePill.className = 'software-meta-pill';
+        sizePill.textContent = `总大小：${formatBytes(body.totalSize)}`;
+        softwareMetaBar.append(dirPill, countPill, sizePill);
+
+        const files = Array.isArray(body.files) ? body.files : [];
+        if (files.length > 0) {
+          softwareFilesSection.hidden = false;
+          for (const entry of files) {
+            const row = document.createElement('div');
+            row.className = 'software-file-row';
+
+            const info = document.createElement('div');
+            info.className = 'software-file-info';
+            const fname = document.createElement('span');
+            fname.className = 'software-file-name';
+            fname.textContent = entry.relPath || entry.name;
+            fname.title = entry.relPath || entry.name;
+            const fsize = document.createElement('span');
+            fsize.className = 'software-file-meta';
+            fsize.textContent = formatBytes(entry.size);
+            info.append(fname, fsize);
+
+            const dlLink = document.createElement('a');
+            dlLink.className = 'software-file-download';
+            dlLink.href = entry.downloadUrl;
+            dlLink.download = entry.name || '';
+            dlLink.textContent = '下载';
+            dlLink.addEventListener('click', () => {
+              softwareStatus.textContent = `已开始下载 ${entry.name || '文件'}`;
+            });
+
+            row.append(info, dlLink);
+            softwareFilesList.appendChild(row);
+          }
+        }
+
+        if (body.archiveUrl && files.length > 0) {
+          setDownloadLinkState(body.archiveUrl, `${body.dirname || item.id}.zip`, '打包下载全部 (.zip)');
+        }
+      }
+
+      renderMarkdownToElement(activeGuideRaw, softwareGuideContent);
+    } catch (error) {
+      if (seq !== softwareRequestSeq) return;
+      softwareMetaBar.textContent = '';
+      const warn = document.createElement('div');
+      warn.className = 'software-meta-warning';
+      warn.textContent = error.message || '读取软件信息失败，请稍后重试。';
+      softwareMetaBar.appendChild(warn);
+      softwareGuideContent.textContent = '';
+    }
   }
 
   function resolveServiceHref(item) {
@@ -956,6 +1638,8 @@
         const haystack = [
           item.name,
           item.subtitle,
+          item.version || '',
+          item.platform || '',
           item.external || '',
           item.internal || '',
           item.id || '',
@@ -990,12 +1674,19 @@
       grid.className = 'cards-grid';
 
       for (const item of items) {
-        const href = resolveServiceHref(item);
-        const card = document.createElement('a');
-        card.className = animate ? 'service-card liquid-glass-card reveal-card' : 'service-card liquid-glass-card';
-        card.href = href;
-        card.target = '_blank';
-        card.rel = 'noopener noreferrer';
+        const isSoftware = item.type === 'software';
+        const card = document.createElement(isSoftware ? 'button' : 'a');
+        card.className = animate
+          ? `service-card${isSoftware ? ' software-card' : ''} liquid-glass-card reveal-card`
+          : `service-card${isSoftware ? ' software-card' : ''} liquid-glass-card`;
+        if (isSoftware) {
+          card.type = 'button';
+          card.addEventListener('click', () => openSoftwareDialog(item));
+        } else {
+          card.href = resolveServiceHref(item);
+          card.target = '_blank';
+          card.rel = 'noopener noreferrer';
+        }
         card.title = item.subtitle || item.name;
         card.style.setProperty('--card-tint', item.tint || '#0071e3');
         if (animate) {
@@ -1009,7 +1700,7 @@
 
         const iconBox = document.createElement('div');
         iconBox.className = 'app-icon';
-        iconBox.appendChild(createIconSvg(item.icon));
+        iconBox.appendChild(createIconSvg(item.icon || (isSoftware ? 'package' : 'nas')));
 
         const body = document.createElement('div');
         body.className = 'card-body';
@@ -1022,7 +1713,12 @@
         titleEl.textContent = item.name;
         titleRow.appendChild(titleEl);
 
-        if (item.lanOnly && currentMode === 'external') {
+        if (isSoftware) {
+          const badge = document.createElement('span');
+          badge.className = 'software-badge';
+          badge.textContent = item.version || '下载';
+          titleRow.appendChild(badge);
+        } else if (item.lanOnly && currentMode === 'external') {
           const badge = document.createElement('span');
           badge.className = 'vpn-badge';
           badge.textContent = '需 VPN';
@@ -1034,7 +1730,7 @@
         card.appendChild(spotlight);
         card.appendChild(iconBox);
         card.appendChild(body);
-        card.appendChild(createArrowSvg());
+        card.appendChild(isSoftware ? createDownloadIconSvg() : createArrowSvg());
         grid.appendChild(card);
       }
 
@@ -1061,15 +1757,219 @@
     renderGroups({ animate: false });
   }
 
-  function showPortal(data, username = '', isAdmin = false) {
+  function hasSoftwareItems() {
+    return (softwareData?.groups || []).some((g) => (g.items || []).length > 0);
+  }
+
+  function syncViewUi(syncHash = false) {
+    const canShowSoftware = hasSoftwareItems();
+    const swBtn = viewButtons.find((btn) => btn.dataset.view === 'software');
+    if (swBtn) swBtn.hidden = !canShowSoftware;
+    if (viewSwitcher) viewSwitcher.hidden = !canShowSoftware;
+    if (!canShowSoftware && activeView === 'software') {
+      activeView = 'services';
+    }
+    const isSoftwareView = activeView === 'software';
+    for (const btn of viewButtons) {
+      btn.setAttribute('aria-selected', String(btn.dataset.view === activeView));
+    }
+    if (servicesSectionView) servicesSectionView.hidden = isSoftwareView;
+    if (softwareSectionView) softwareSectionView.hidden = !isSoftwareView;
+    if (netModeControl) netModeControl.hidden = isSoftwareView;
+    if (syncHash) {
+      const targetHash = isSoftwareView ? '#software' : '';
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash || window.location.pathname + window.location.search);
+      }
+    }
+  }
+
+  function setActiveView(view, options = {}) {
+    const next = view === 'software' && hasSoftwareItems() ? 'software' : 'services';
+    activeView = next;
+    syncViewUi(options.syncHash !== false);
+    if (next === 'software') {
+      renderSoftwareCategoryTabs();
+      renderSoftwareGroups({ animate: Boolean(options.animate) });
+    } else {
+      renderCategoryTabs();
+      renderGroups({ animate: Boolean(options.animate) });
+    }
+  }
+
+  function renderSoftwareCategoryTabs() {
+    if (!softwareCategoryTabs || !softwareData) return;
+    softwareCategoryTabs.textContent = '';
+    const tabs = [{ id: 'all', title: '全部' }];
+    for (const g of softwareData.groups || []) {
+      tabs.push({ id: g.id, title: g.title });
+    }
+    for (const tab of tabs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-tab';
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(activeSoftwareGroupId === tab.id));
+      btn.dataset.groupId = tab.id;
+      btn.textContent = tab.title;
+      btn.addEventListener('click', () => {
+        if (activeSoftwareGroupId === tab.id) return;
+        activeSoftwareGroupId = tab.id;
+        renderSoftwareCategoryTabs();
+        renderSoftwareGroups({ animate: true });
+      });
+      softwareCategoryTabs.appendChild(btn);
+    }
+  }
+
+  function renderSoftwareGroups(options = {}) {
+    if (!softwareGroupsContainer || !softwareData) return;
+    const animate = Boolean(options.animate);
+    const query = (softwareSearchInput ? softwareSearchInput.value : '').trim().toLowerCase();
+    if (softwareSearchClearBtn) softwareSearchClearBtn.hidden = query.length === 0;
+
+    softwareGroupsContainer.textContent = '';
+    let totalShown = 0;
+    let cardIdx = 0;
+
+    for (const group of softwareData.groups || []) {
+      if (activeSoftwareGroupId !== 'all' && group.id !== activeSoftwareGroupId) {
+        continue;
+      }
+      const groupMatch = (group.title || '').toLowerCase().includes(query);
+      const items = (group.items || []).filter((item) => {
+        if (!query || groupMatch) return true;
+        const haystack = [
+          item.name,
+          item.subtitle,
+          item.version || '',
+          item.platform || '',
+          item.id || '',
+        ].join(' ').toLowerCase();
+        return haystack.includes(query);
+      });
+      if (items.length === 0) continue;
+      totalShown += items.length;
+
+      const section = document.createElement('section');
+      section.className = 'service-group';
+      section.setAttribute('aria-labelledby', `sw-group-${group.id}`);
+
+      const header = document.createElement('div');
+      header.className = 'group-header';
+      const h2 = document.createElement('h2');
+      h2.className = 'group-title';
+      h2.id = `sw-group-${group.id}`;
+      h2.textContent = group.title;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'group-count';
+      countSpan.textContent = `${items.length} 项`;
+      header.append(h2, countSpan);
+      section.appendChild(header);
+
+      const grid = document.createElement('div');
+      grid.className = 'software-cards-grid';
+
+      for (const item of items) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = animate
+          ? 'service-card software-card software-card-rich liquid-glass-card reveal-card'
+          : 'service-card software-card software-card-rich liquid-glass-card';
+        card.style.setProperty('--card-tint', item.tint || '#0071e3');
+        if (animate) {
+          card.style.setProperty('--stagger', String(cardIdx));
+          cardIdx += 1;
+        }
+        card.addEventListener('click', () => openSoftwareDialog(item));
+
+        const spotlight = document.createElement('span');
+        spotlight.className = 'card-spotlight';
+        spotlight.setAttribute('aria-hidden', 'true');
+
+        const topRow = document.createElement('div');
+        topRow.className = 'software-card-top';
+
+        const iconBox = document.createElement('div');
+        iconBox.className = 'app-icon';
+        iconBox.appendChild(createIconSvg(item.icon || 'package'));
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'software-card-titles';
+        const titleRow = document.createElement('div');
+        titleRow.className = 'card-title-row';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'card-title';
+        titleEl.textContent = item.name;
+        titleRow.appendChild(titleEl);
+        if (item.version) {
+          const vBadge = document.createElement('span');
+          vBadge.className = 'software-badge';
+          vBadge.textContent = item.version;
+          titleRow.appendChild(vBadge);
+        }
+        titleWrap.appendChild(titleRow);
+        if (item.subtitle) {
+          const sub = document.createElement('p');
+          sub.className = 'software-card-desc';
+          sub.textContent = item.subtitle;
+          titleWrap.appendChild(sub);
+        }
+
+        topRow.append(iconBox, titleWrap, createDownloadIconSvg());
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'software-card-meta';
+        if (item.platform) {
+          const pPill = document.createElement('span');
+          pPill.className = 'software-mini-pill';
+          pPill.textContent = item.platform;
+          metaRow.appendChild(pPill);
+        }
+        if (!item.exists) {
+          const warnPill = document.createElement('span');
+          warnPill.className = 'software-mini-pill is-warning';
+          warnPill.textContent = '文件未找到';
+          metaRow.appendChild(warnPill);
+        } else {
+          const sizePill = document.createElement('span');
+          sizePill.className = 'software-mini-pill';
+          sizePill.textContent = item.kind === 'directory'
+            ? `${formatBytes(item.size)} · ${item.fileCount} 个文件`
+            : formatBytes(item.size);
+          metaRow.appendChild(sizePill);
+        }
+        if (item.hasGuide) {
+          const guidePill = document.createElement('span');
+          guidePill.className = 'software-mini-pill is-accent';
+          guidePill.textContent = '含安装说明';
+          metaRow.appendChild(guidePill);
+        }
+
+        card.append(spotlight, topRow, metaRow);
+        grid.appendChild(card);
+      }
+
+      section.appendChild(grid);
+      softwareGroupsContainer.appendChild(section);
+    }
+
+    if (softwareEmptyState) softwareEmptyState.hidden = totalShown > 0;
+  }
+
+  function showPortal(data, software = null, username = '', isAdmin = false) {
     portalData = data;
+    softwareData = software || { title: '软件中心', subtitle: '', groups: [] };
     currentUsername = username || '';
     currentIsAdmin = Boolean(isAdmin);
     dateText.dataset.account = currentUsername;
     adminUsersBtn.hidden = !currentIsAdmin;
     activeGroupId = 'all';
+    activeSoftwareGroupId = 'all';
+    activeView = window.location.hash === '#software' && hasSoftwareItems() ? 'software' : 'services';
     lockView.hidden = true;
     portalView.hidden = false;
+    syncActiveGarland();
     unlockError.textContent = '';
     passwordInput.value = '';
     if (currentUsername) {
@@ -1077,8 +1977,11 @@
     }
     startClock();
     updateModeUi();
+    syncViewUi(false);
     renderCategoryTabs();
-    renderGroups({ animate: true });
+    renderGroups({ animate: activeView === 'services' });
+    renderSoftwareCategoryTabs();
+    renderSoftwareGroups({ animate: activeView === 'software' });
   }
 
   function lockPortal(skipServer = false) {
@@ -1090,31 +1993,50 @@
       } catch {}
     }
     portalData = null;
+    softwareData = null;
     currentUsername = '';
     currentIsAdmin = false;
     adminUsersBtn.hidden = true;
+    activeView = 'services';
     activeGroupId = 'all';
+    activeSoftwareGroupId = 'all';
     groupsContainer.textContent = '';
     categoryTabs.textContent = '';
+    if (softwareGroupsContainer) softwareGroupsContainer.textContent = '';
+    if (softwareCategoryTabs) softwareCategoryTabs.textContent = '';
     searchInput.value = '';
+    if (softwareSearchInput) softwareSearchInput.value = '';
     portalView.hidden = true;
     lockView.hidden = false;
+    syncActiveGarland();
     unlockError.textContent = '';
     showRedirectNotice(getSafeRedirectTarget());
     usernameInput.focus();
   }
 
   function appLabel(id) {
-    for (const group of portalData?.groups || []) {
+    for (const opt of [...appOptions, ...softwareOptions]) {
+      if (opt.id === id) return opt.name;
+    }
+    for (const group of [...(portalData?.groups || []), ...(softwareData?.groups || [])]) {
       const item = (group.items || []).find((entry) => entry.id === id);
       if (item) return item.name;
     }
     return id;
   }
 
-  function makeAppPicker(container, selected = []) {
-    container.textContent = '';
-    for (const id of availableApps) {
+  function appendPickerSection(container, title, options, selected) {
+    if (!options || options.length === 0) return;
+    const groupWrap = document.createElement('div');
+    groupWrap.className = 'admin-picker-group';
+    const heading = document.createElement('div');
+    heading.className = 'admin-picker-heading';
+    heading.textContent = title;
+    const grid = document.createElement('div');
+    grid.className = 'admin-apps-grid';
+    for (const opt of options) {
+      const id = typeof opt === 'string' ? opt : opt.id;
+      const name = typeof opt === 'string' ? appLabel(id) : (opt.name || appLabel(id));
       const label = document.createElement('label');
       label.className = 'admin-app-option';
       const input = document.createElement('input');
@@ -1123,9 +2045,21 @@
       input.checked = selected.includes(id);
       input.dataset.appId = id;
       const text = document.createElement('span');
-      text.textContent = appLabel(id);
+      text.textContent = name;
       label.append(input, text);
-      container.appendChild(label);
+      grid.appendChild(label);
+    }
+    groupWrap.append(heading, grid);
+    container.appendChild(groupWrap);
+  }
+
+  function makeAppPicker(container, selected = []) {
+    container.textContent = '';
+    if (appOptions.length > 0 || softwareOptions.length > 0) {
+      appendPickerSection(container, '应用服务', appOptions, selected);
+      appendPickerSection(container, '常用软件', softwareOptions, selected);
+    } else {
+      appendPickerSection(container, '可访问项', availableApps, selected);
     }
   }
 
@@ -1233,6 +2167,8 @@
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || '读取账号列表失败');
     availableApps = body.availableApps || [];
+    appOptions = body.appOptions || [];
+    softwareOptions = body.softwareOptions || [];
     renderAdminUsers(body.users || []);
     makeAppPicker(newUserApps, []);
   }
@@ -1258,14 +2194,19 @@
 
   // Spotlight mouse tracking on fine pointers
   const finePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
-  groupsContainer.addEventListener('pointermove', (e) => {
-    if (!finePointerQuery.matches) return;
-    const card = e.target.closest('.service-card');
-    if (!card) return;
-    const rect = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
-    card.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
-  });
+  const bindSpotlight = (container) => {
+    if (!container) return;
+    container.addEventListener('pointermove', (e) => {
+      if (!finePointerQuery.matches) return;
+      const card = e.target.closest('.service-card');
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
+      card.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+    });
+  };
+  bindSpotlight(groupsContainer);
+  bindSpotlight(softwareGroupsContainer);
 
   // Two-state theme toggle following Modern Web Guidance (dark-mode-toggle)
   function getColorSchemeMeta() {
@@ -1385,7 +2326,7 @@
           window.location.replace(body.redirect);
           return;
         }
-        showPortal(body.services, body.username, body.isAdmin);
+        showPortal(body.services, body.software, body.username, body.isAdmin);
         return;
       }
       unlockError.textContent = body.error || '账号或密码不正确，请重试';
@@ -1406,6 +2347,21 @@
     });
   }
 
+  for (const btn of viewButtons) {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.view === activeView) return;
+      setActiveView(btn.dataset.view, { animate: true, syncHash: true });
+    });
+  }
+
+  window.addEventListener('hashchange', () => {
+    if (portalView.hidden) return;
+    const targetView = window.location.hash === '#software' ? 'software' : 'services';
+    if (targetView !== activeView) {
+      setActiveView(targetView, { animate: true, syncHash: false });
+    }
+  });
+
   lockBtn.addEventListener('click', () => lockPortal(false));
   searchInput.addEventListener('input', () => renderGroups({ animate: false }));
   searchClearBtn.addEventListener('click', () => {
@@ -1413,22 +2369,38 @@
     renderGroups({ animate: false });
     searchInput.focus();
   });
+  if (softwareSearchInput) {
+    softwareSearchInput.addEventListener('input', () => renderSoftwareGroups({ animate: false }));
+  }
+  if (softwareSearchClearBtn) {
+    softwareSearchClearBtn.addEventListener('click', () => {
+      softwareSearchInput.value = '';
+      renderSoftwareGroups({ animate: false });
+      softwareSearchInput.focus();
+    });
+  }
 
   document.addEventListener('keydown', (e) => {
     if (portalView.hidden) return;
+    const activeSearch = activeView === 'software' && softwareSearchInput ? softwareSearchInput : searchInput;
+    const activeTag = document.activeElement?.tagName;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      searchInput.focus();
-      searchInput.select();
-    } else if (e.key === '/' && document.activeElement !== searchInput && document.activeElement?.tagName !== 'INPUT') {
+      activeSearch.focus();
+      activeSearch.select();
+    } else if (e.key === '/' && document.activeElement !== activeSearch && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
       e.preventDefault();
-      searchInput.focus();
-    } else if (e.key === 'Escape' && document.activeElement === searchInput) {
-      if (searchInput.value) {
-        searchInput.value = '';
-        renderGroups({ animate: false });
+      activeSearch.focus();
+    } else if (e.key === 'Escape' && document.activeElement === activeSearch) {
+      if (activeSearch.value) {
+        activeSearch.value = '';
+        if (activeView === 'software') {
+          renderSoftwareGroups({ animate: false });
+        } else {
+          renderGroups({ animate: false });
+        }
       } else {
-        searchInput.blur();
+        activeSearch.blur();
       }
     }
   });

@@ -53,7 +53,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=home2">
   <link rel="icon" type="image/svg+xml" href="./icon.svg?v=home2">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=home2">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=sw5">
 </head>
 <body>
   <div class="ambient-backdrop" aria-hidden="true">
@@ -176,7 +176,7 @@
 
   <!-- Main Portal: stays hidden until client-side decryption succeeds -->
   <div id="portal-view" class="portal-shell" hidden>
-    <header class="navbar glass-regular">
+    <header class="navbar">
       <div class="navbar-inner">
         <div class="nav-brand">
           <div class="brand-badge brand-badge-sm" aria-hidden="true">
@@ -203,8 +203,13 @@
           </div>
         </div>
 
+        <div id="view-switcher" class="segmented view-switcher" role="tablist" aria-label="板块切换">
+          <button type="button" class="seg-btn" role="tab" data-view="services" aria-selected="true">家庭服务</button>
+          <button type="button" class="seg-btn" role="tab" data-view="software" aria-selected="false">软件中心</button>
+        </div>
+
         <div class="nav-actions">
-          <div class="segmented" role="radiogroup" aria-label="访问模式">
+          <div id="net-mode-control" class="segmented" role="radiogroup" aria-label="访问模式">
             <button type="button" class="seg-btn" data-mode="external" role="radio" aria-checked="true">外网 HTTPS</button>
             <button type="button" class="seg-btn" data-mode="internal" role="radio" aria-checked="false">内网直连</button>
           </div>
@@ -251,35 +256,70 @@
     </header>
 
     <div class="portal-content">
-      <div class="toolbar-row">
-        <div id="category-tabs" class="category-tabs" role="tablist" aria-label="服务分类"></div>
-        <div class="search-pill glass-thin">
-          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <path d="m21 21-4.3-4.3"></path>
-          </svg>
-          <input
-            id="service-search"
-            type="search"
-            enterkeyhint="search"
-            autocomplete="off"
-            placeholder="搜索服务… (⌘K / /)"
-            aria-label="搜索家庭服务"
-          >
-          <button type="button" id="search-clear" class="search-clear" aria-label="清空搜索" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
+      <div id="services-section-view">
+        <div class="toolbar-row">
+          <div id="category-tabs" class="category-tabs" role="tablist" aria-label="服务分类"></div>
+          <div class="search-pill glass-thin">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
             </svg>
-          </button>
+            <input
+              id="service-search"
+              type="search"
+              enterkeyhint="search"
+              autocomplete="off"
+              placeholder="搜索服务… (⌘K / /)"
+              aria-label="搜索家庭服务"
+            >
+            <button type="button" id="search-clear" class="search-clear" aria-label="清空搜索" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <main id="groups-container" class="groups-container" aria-live="polite"></main>
+
+        <div id="empty-state" class="empty-state" hidden>
+          <p class="empty-title">未找到匹配的服务</p>
+          <p class="empty-desc">尝试清空搜索关键词或切换关键词再试</p>
         </div>
       </div>
 
-      <main id="groups-container" class="groups-container" aria-live="polite"></main>
+      <div id="software-section-view" hidden>
+        <div class="toolbar-row">
+          <div id="software-category-tabs" class="category-tabs" role="tablist" aria-label="软件分类"></div>
+          <div class="search-pill glass-thin">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.3-4.3"></path>
+            </svg>
+            <input
+              id="software-search"
+              type="search"
+              enterkeyhint="search"
+              autocomplete="off"
+              placeholder="搜索软件… (⌘K / /)"
+              aria-label="搜索常用软件"
+            >
+            <button type="button" id="software-search-clear" class="search-clear" aria-label="清空软件搜索" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
 
-      <div id="empty-state" class="empty-state" hidden>
-        <p class="empty-title">未找到匹配的服务</p>
-        <p class="empty-desc">尝试清空搜索关键词或切换关键词再试</p>
+        <main id="software-groups-container" class="groups-container" aria-live="polite"></main>
+
+        <div id="software-empty-state" class="empty-state" hidden>
+          <p class="empty-title">未找到匹配的软件</p>
+          <p class="empty-desc">尝试清空搜索关键词或切换分类再试</p>
+        </div>
       </div>
     </div>
   </div>
@@ -390,8 +430,78 @@
     </div>
   </dialog>
 
-  <script src="./mascot.js" defer></script>
-  <script src="./fx-webgl.js" defer></script>
-  <script src="./app.js" defer></script>
+  <dialog id="software-dialog" class="settings-dialog software-dialog liquid-glass-card" closedby="any" aria-labelledby="software-dialog-title">
+    <div class="settings-header software-dialog-header">
+      <div class="software-dialog-head">
+        <div id="software-dialog-icon" class="app-icon" aria-hidden="true"></div>
+        <div class="software-dialog-titles">
+          <h1 id="software-dialog-title" class="settings-title">软件详情</h1>
+          <p id="software-dialog-subtitle" class="software-dialog-subtitle"></p>
+        </div>
+      </div>
+      <form method="dialog">
+        <button class="icon-btn settings-close" aria-label="关闭软件说明" title="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </form>
+    </div>
+
+    <div class="settings-body software-dialog-body">
+      <div id="software-meta-bar" class="software-meta-bar" aria-live="polite"></div>
+
+      <section id="software-guide-section" class="settings-section" aria-labelledby="software-guide-heading">
+        <div class="software-guide-header">
+          <h2 id="software-guide-heading" class="settings-section-title">安装与使用说明</h2>
+          <button type="button" id="software-guide-edit-btn" class="software-guide-edit-btn" hidden>编辑说明</button>
+        </div>
+        <div id="software-guide-content" class="md-content"></div>
+        <div id="software-guide-editor" class="software-guide-editor" hidden>
+          <textarea
+            id="software-guide-textarea"
+            class="software-guide-textarea"
+            rows="10"
+            placeholder="使用 Markdown 编写安装与使用说明…"
+            aria-label="Markdown 安装说明编辑器"
+          ></textarea>
+          <div class="software-guide-editor-actions">
+            <button type="button" id="software-guide-cancel-btn" class="software-cancel-btn">取消</button>
+            <button type="button" id="software-guide-save-btn" class="button-primary">
+              <span class="btn-label">保存说明</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="software-files-section" class="settings-section" aria-labelledby="software-files-heading" hidden>
+        <h2 id="software-files-heading" class="settings-section-title">文件列表</h2>
+        <div id="software-files-list" class="software-files-list"></div>
+      </section>
+    </div>
+
+    <div class="software-footer">
+      <span id="software-status" class="software-status" aria-live="polite"></span>
+      <div class="software-footer-actions">
+        <form method="dialog">
+          <button type="submit" class="software-cancel-btn">关闭</button>
+        </form>
+        <button type="button" id="software-copy-ai-btn" class="software-ai-copy-btn" disabled title="复制含临时下载链接与安装说明的指令，粘贴给 AI Agent 直接下载安装">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span class="btn-label">复制给 AI 下载安装</span>
+        </button>
+        <a id="software-download-btn" class="button-primary software-download-link" aria-disabled="true" tabindex="-1">
+          <span class="btn-label">开始下载</span>
+        </a>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./mascot.js?v=sw5" defer></script>
+  <script src="./fx-webgl.js?v=sw5" defer></script>
+  <script src="./app.js?v=sw5" defer></script>
 </body>
 </html>

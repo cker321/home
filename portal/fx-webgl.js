@@ -2,6 +2,12 @@
   'use strict';
 
   const INTENSITY = { subtle: 0.55, normal: 1, rich: 1.65 };
+  const COLOR_WHITE = [1, 1, 1];
+  const COLOR_SNOW_LIGHT = [116 / 255, 158 / 255, 204 / 255];
+  const COLOR_PIXEL_LIGHT = [96 / 255, 144 / 255, 198 / 255];
+  const COLOR_BAT_LIGHT = [0.28, 0.18, 0.36];
+  const COLOR_BAT_DARK = [0.88, 0.84, 0.94];
+  const MIN_FRAME_MS = 31;
 
   function hslToRgb(h, s, l) {
     h = ((h % 360) + 360) % 360 / 360;
@@ -27,8 +33,10 @@
       this.gl = canvas.getContext('webgl2', {
         alpha: true,
         antialias: false,
+        depth: false,
+        stencil: false,
         powerPreference: 'low-power',
-        premultipliedAlpha: false,
+        premultipliedAlpha: true,
       });
       if (!this.gl) throw new Error('WebGL2 is unavailable');
 
@@ -39,6 +47,8 @@
       this.lightMode = false;
       this.contextLost = false;
       this.rafId = 0;
+      this.frameTimer = 0;
+      this.frameListener = null;
       this.particles = [];
       this.bursts = [];
       this.bats = [];
@@ -51,6 +61,7 @@
       this.resizeTimer = 0;
       this.vertices = new Float32Array(4096 * 9);
       this.vertexCount = 0;
+      this.bufferNeedsResize = false;
 
       this.tick = this.tick.bind(this);
       this.handleResize = this.handleResize.bind(this);
@@ -71,6 +82,7 @@
         if (document.hidden) this.stopLoop();
         else this.startLoop();
       });
+      this.refreshColors();
       this.handleResize();
     }
 
@@ -89,6 +101,7 @@
     initProgram() {
       const gl = this.gl;
       const vertexShader = this.compileShader(gl.VERTEX_SHADER, `#version 300 es
+        precision highp float;
         in vec2 a_position;
         in float a_size;
         in vec4 a_color;
@@ -99,50 +112,124 @@
         out vec4 v_color;
         out float v_shape;
         out float v_rotation;
+        out float v_pointSize;
         void main() {
           vec2 clip = (a_position / u_resolution) * 2.0 - 1.0;
           gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
           gl_PointSize = a_size * u_dpr;
+          v_pointSize = gl_PointSize;
           v_color = a_color;
           v_shape = a_shape;
           v_rotation = a_rotation;
         }
       `);
       const fragmentShader = this.compileShader(gl.FRAGMENT_SHADER, `#version 300 es
-        precision mediump float;
+        precision highp float;
         in vec4 v_color;
         in float v_shape;
         in float v_rotation;
+        in float v_pointSize;
+        uniform float u_dpr;
+        uniform float u_lightMode;
         out vec4 outColor;
         void main() {
           vec2 p = gl_PointCoord * 2.0 - 1.0;
           float alpha = v_color.a;
+          float aa = min(0.35, 2.0 / max(v_pointSize, 1.0));
+
           if (v_shape < 0.5) {
             float d = length(p);
             if (d > 1.0) discard;
-            alpha *= 1.0 - smoothstep(0.08, 1.0, d);
+            alpha *= 1.0 - smoothstep(0.0, 1.0, d);
+            outColor = vec4(v_color.rgb * alpha, alpha);
           } else if (v_shape < 1.5) {
-            float d1 = abs(p.y);
-            float d2 = abs(p.y - p.x * 0.57735);
-            float d3 = abs(p.y + p.x * 0.57735);
-            float line = min(d1, min(d2, d3));
-            alpha *= 1.0 - smoothstep(0.035, 0.13, line);
-            if (alpha < 0.015) discard;
+            float d = length(p);
+            if (d > 1.0) discard;
+            vec3 haloRgb = vec3(1.0);
+            float haloA = v_color.a * (1.0 - d);
+            if (u_lightMode > 0.5) {
+              if (d < 0.55) {
+                float t = d / 0.55;
+                haloRgb = mix(vec3(1.0), vec3(0.690, 0.808, 0.925), t);
+                haloA = mix(v_color.a, v_color.a * 0.78, t);
+              } else {
+                float t = (d - 0.55) / 0.45;
+                haloRgb = mix(vec3(0.690, 0.808, 0.925), vec3(0.580, 0.722, 0.878), t);
+                haloA = v_color.a * 0.78 * (1.0 - t);
+              }
+            }
+            float c = cos(v_rotation);
+            float s = sin(v_rotation);
+            vec2 q = vec2(p.x * c + p.y * s, -p.x * s + p.y * c);
+            float d1 = abs(q.y);
+            float d2 = abs(0.8660254 * q.x - 0.5 * q.y);
+            float d3 = abs(0.8660254 * q.x + 0.5 * q.y);
+            float lineDist = min(d1, min(d2, d3));
+            float spokeAa = 2.0 / max(v_pointSize, 1.0);
+            float halfW = (1.25 * u_dpr) / max(v_pointSize, 1.0);
+            float spokeMask = (1.0 - smoothstep(halfW - spokeAa * 0.5, halfW + spokeAa * 0.5, lineDist))
+              * (1.0 - smoothstep(0.4762 - spokeAa, 0.4762 + spokeAa * 0.5, d));
+            vec3 crystalRgb = u_lightMode > 0.5 ? vec3(0.345, 0.525, 0.737) : vec3(1.0);
+            float crystalA = v_color.a * (u_lightMode > 0.5 ? 0.72 : 0.78) * spokeMask;
+            vec4 basePm = vec4(haloRgb * haloA, haloA);
+            vec4 crystalPm = vec4(crystalRgb * crystalA, crystalA);
+            outColor = crystalPm + basePm * (1.0 - crystalPm.a);
           } else if (v_shape < 2.5) {
-            if (abs(p.x) > 0.16 && abs(p.y) > 0.16) discard;
+            float armHalf = (u_dpr * 1.05) / max(v_pointSize, 1.0);
+            bool inX = abs(p.x) <= armHalf;
+            bool inY = abs(p.y) <= armHalf;
+            if (!inX && !inY) discard;
+            if (u_lightMode > 0.5 && inX && inY) {
+              outColor = vec4(vec3(v_color.a), v_color.a);
+            } else {
+              float armA = v_color.a * (u_lightMode > 0.5 ? 0.72 : 0.9);
+              outColor = vec4(v_color.rgb * armA, armA);
+            }
           } else if (v_shape < 3.5) {
             float c = cos(v_rotation);
             float s = sin(v_rotation);
             p = mat2(c, -s, s, c) * p;
             if (abs(p.x) > 0.82 || abs(p.y) > 0.32) discard;
+            outColor = vec4(v_color.rgb * alpha, alpha);
+          } else if (v_shape < 4.5) {
+            float ax = abs(p.x);
+            float flap = v_rotation;
+            float yTop = 2.0 * (1.0 - ax) * ax * (-0.72 * flap) + ax * ax * (-0.18);
+            float yBot;
+            if (ax < 0.25) {
+              float u = ax / 0.25;
+              yBot = mix(0.22, 0.07, u * u);
+            } else {
+              float u = (ax - 0.25) / 0.75;
+              yBot = (1.0 - u) * (1.0 - u) * 0.07 + 2.0 * (1.0 - u) * u * 0.14 + u * u * (-0.18);
+            }
+            float dWing = max(max(yTop - p.y, p.y - yBot), ax - 1.0);
+            float dHead = length(vec2(ax, (p.y + 0.03) * 1.15)) - 0.12;
+            float earT = clamp((p.y + 0.24) / 0.16, 0.0, 1.0);
+            float dEar = max(abs(ax - 0.085) - 0.035 * earT, max(-0.24 - p.y, p.y + 0.08));
+            float d = min(dWing, min(dHead, dEar));
+            float mask = 1.0 - smoothstep(-aa * 0.6, aa * 0.6, d);
+            if (mask <= 0.001) discard;
+            alpha *= mask;
+            outColor = vec4(v_color.rgb * alpha, alpha);
+          } else if (v_shape < 5.5) {
+            float d = length(p);
+            float mask = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+            if (mask <= 0.001) discard;
+            alpha *= mask;
+            outColor = vec4(v_color.rgb * alpha, alpha);
           } else {
-            float wingEdge = 0.78 - 0.52 * abs(p.x);
-            bool wing = abs(p.x) < 0.96 && p.y > -0.5 && p.y < wingEdge
-              && p.y > -0.18 + 0.4 * abs(p.x);
-            bool body = abs(p.x) < 0.16 && p.y > -0.82 && p.y < 0.82;
-            if (!wing && !body) discard;
+            float d = length(p);
+            float outerMask = 1.0 - smoothstep(1.0 - aa, 1.0, d);
+            float baseA = v_color.a * 0.82 * outerMask;
+            float dHi = length(p - vec2(-0.2, -0.2));
+            float hiMask = 1.0 - smoothstep(0.58 - aa, 0.58, dHi);
+            float hiA = v_color.a * 0.95 * hiMask;
+            if (baseA <= 0.001 && hiA <= 0.001) discard;
+            vec4 basePm = vec4(v_color.rgb * baseA, baseA);
+            vec4 hiPm = vec4(vec3(hiA), hiA);
+            outColor = hiPm + basePm * (1.0 - hiPm.a);
           }
-          outColor = vec4(v_color.rgb, alpha);
         }
       `);
       const program = gl.createProgram();
@@ -167,10 +254,12 @@
         rotation: gl.getAttribLocation(program, 'a_rotation'),
         resolution: gl.getUniformLocation(program, 'u_resolution'),
         dpr: gl.getUniformLocation(program, 'u_dpr'),
+        lightMode: gl.getUniformLocation(program, 'u_lightMode'),
       };
 
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.vertices.byteLength, gl.DYNAMIC_DRAW);
       const stride = 9 * Float32Array.BYTES_PER_ELEMENT;
       const attributes = [
         [this.locations.position, 2, 0],
@@ -185,7 +274,7 @@
       }
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
 
     refreshColors() {
@@ -201,7 +290,7 @@
 
     handleResize() {
       if (this.contextLost) return;
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.dpr = 1;
       this.width = window.innerWidth;
       this.height = window.innerHeight;
       this.canvas.width = Math.round(this.width * this.dpr);
@@ -212,6 +301,10 @@
       this.gl.uniform2f(this.locations.resolution, this.width, this.height);
       this.gl.uniform1f(this.locations.dpr, this.dpr);
       this.reseed();
+    }
+
+    setFrameListener(fn) {
+      this.frameListener = typeof fn === 'function' ? fn : null;
     }
 
     setTheme(theme) {
@@ -252,11 +345,13 @@
 
     stopLoop() {
       if (this.rafId) cancelAnimationFrame(this.rafId);
+      if (this.frameTimer) window.clearTimeout(this.frameTimer);
       this.rafId = 0;
+      this.frameTimer = 0;
     }
 
     startLoop() {
-      if (this.contextLost || this.rafId || !this.enabled || this.theme === 'default' || document.hidden) return;
+      if (this.contextLost || this.rafId || this.frameTimer || !this.enabled || this.theme === 'default' || document.hidden) return;
       this.lastTs = 0;
       this.rafId = requestAnimationFrame(this.tick);
     }
@@ -396,6 +491,7 @@
         const expanded = new Float32Array(this.vertices.length * 2);
         expanded.set(this.vertices);
         this.vertices = expanded;
+        this.bufferNeedsResize = true;
       }
       this.vertices[offset] = x;
       this.vertices[offset + 1] = y;
@@ -410,12 +506,9 @@
     }
 
     tick(ts) {
-      this.rafId = requestAnimationFrame(this.tick);
-      if (!this.lastTs) {
-        this.lastTs = ts;
-        return;
-      }
-      const dt = Math.min((ts - this.lastTs) / 1000, 0.1);
+      this.rafId = 0;
+      if (this.contextLost || !this.enabled || this.theme === 'default' || document.hidden) return;
+      const dt = this.lastTs ? Math.min((ts - this.lastTs) / 1000, 0.1) : (MIN_FRAME_MS / 1000);
       this.lastTs = ts;
       this.vertexCount = 0;
       const h = this.height;
@@ -448,10 +541,29 @@
         let shape;
         if (p.type === 'snow') {
           const pulse = 0.82 + 0.18 * Math.sin(p.phase * 1.7);
-          rgb = light ? (p.depth === 0 ? [0.45, 0.62, 0.8] : [0.38, 0.57, 0.78]) : [1, 1, 1];
-          alpha = p.alpha * pulse * (light ? 0.84 : 1);
-          size = p.depth === 2 ? p.r * 4.2 : p.r * 2;
-          shape = p.depth === 2 ? 1 : (p.pixel ? 2 : 0);
+          const a = p.alpha * pulse;
+          if (p.depth === 2) {
+            rgb = COLOR_WHITE;
+            alpha = a;
+            size = p.r * 4.2;
+            shape = 1;
+          } else if (p.pixel) {
+            const s = Math.max(2, Math.round(p.r * 0.85));
+            rgb = light ? COLOR_PIXEL_LIGHT : COLOR_WHITE;
+            alpha = a;
+            size = s * 2 + 1;
+            shape = 2;
+          } else if (light && p.depth === 1) {
+            rgb = COLOR_SNOW_LIGHT;
+            alpha = a;
+            size = p.r * 2;
+            shape = 6;
+          } else {
+            rgb = light ? COLOR_SNOW_LIGHT : COLOR_WHITE;
+            alpha = light ? a * 0.82 : a;
+            size = p.r * 2;
+            shape = 5;
+          }
         } else if (p.type === 'stardust') {
           alpha = p.alpha * (0.7 + 0.3 * Math.sin(p.phase * 2));
           rgb = p.color;
@@ -468,7 +580,10 @@
           size = p.r * 2.4;
           shape = 3;
         }
-        this.appendVertex(x, p.y, size, rgb, alpha, shape, p.rot || 0);
+        const drawX = p.type === 'snow' && p.pixel ? Math.round(x) : x;
+        const drawY = p.type === 'snow' && p.pixel ? Math.round(p.y) : p.y;
+        const rotation = p.type === 'snow' && p.depth === 2 ? p.phase * 0.15 : (p.rot || 0);
+        this.appendVertex(drawX, drawY, size, rgb, alpha, shape, rotation);
       }
 
       if (this.theme === 'newyear') {
@@ -492,7 +607,7 @@
             burst.r * 2,
             burst.color,
             (1 - burst.age / burst.life) * 0.85,
-            0
+            5
           );
         }
       } else if (this.theme === 'halloween') {
@@ -513,9 +628,10 @@
             bat.x,
             bat.y + Math.sin(bat.phase * 0.35) * 14,
             bat.size * 2.8,
-            light ? [0.28, 0.18, 0.36] : [0.88, 0.84, 0.94],
+            light ? COLOR_BAT_LIGHT : COLOR_BAT_DARK,
             0.8,
-            4
+            4,
+            0.15 + 0.85 * Math.abs(Math.sin(bat.phase))
           );
         }
       }
@@ -523,16 +639,36 @@
       const gl = this.gl;
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      if (!this.vertexCount) return;
+      if (!this.vertexCount) {
+        if (this.frameListener) this.frameListener(ts);
+        this.scheduleNextFrame();
+        return;
+      }
 
       gl.useProgram(this.program);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-      gl.bufferData(
+      gl.uniform1f(this.locations.lightMode, light ? 1 : 0);
+      if (this.bufferNeedsResize) {
+        gl.bufferData(gl.ARRAY_BUFFER, this.vertices.byteLength, gl.DYNAMIC_DRAW);
+        this.bufferNeedsResize = false;
+      }
+      gl.bufferSubData(
         gl.ARRAY_BUFFER,
-        this.vertices.subarray(0, this.vertexCount * 9),
-        gl.DYNAMIC_DRAW
+        0,
+        this.vertices.subarray(0, this.vertexCount * 9)
       );
       gl.drawArrays(gl.POINTS, 0, this.vertexCount);
+      if (this.frameListener) this.frameListener(ts);
+      this.scheduleNextFrame();
+    }
+
+    scheduleNextFrame() {
+      this.frameTimer = window.setTimeout(() => {
+        this.frameTimer = 0;
+        if (!this.contextLost && this.enabled && this.theme !== 'default' && !document.hidden) {
+          this.rafId = requestAnimationFrame(this.tick);
+        }
+      }, MIN_FRAME_MS);
     }
   }
 

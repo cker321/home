@@ -5,3 +5,4 @@ nginx/secrets.inc
 __pycache__/
 *.pyc
 .DS_Store
+config/software.json

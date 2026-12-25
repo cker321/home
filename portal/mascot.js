@@ -1,14 +1,122 @@
 (() => {
   'use strict';
 
-  // ===== 1. Top Header Festive Garland SVGs (seamless non-stretching patterns) =====
+  // ===== 1. Top Header Festive Garland SVGs (static pattern + canvas ornaments) =====
+  // The <pattern> holds ONLY static artwork. The swaying ornaments and twinkling
+  // bulbs are drawn by GarlandCanvasEngine onto a single 46px-high 2D canvas,
+  // sharing the 30fps WebGL clock at ~15fps instead of 18 CSS compositor layers.
+  const GARLAND_CONFIGS = {
+    christmas: {
+      tileWidth: 240,
+      ornaments: [
+        {
+          pivotX: 60, pivotY: 16, x: 52, y: 15, w: 16, h: 26,
+          periodMs: 4600, phaseOffset: 0,
+          svg: `<line x1="60" y1="15" x2="60" y2="25" stroke="#ca8a04" stroke-width="1.2"/>
+        <rect x="57.5" y="24" width="5" height="2.6" rx="0.8" fill="#eab308"/>
+        <circle cx="60" cy="32.5" r="6.5" fill="#dc2626" stroke="#991b1b" stroke-width="0.9"/>
+        <path d="M55,32.5 Q60,35.5 65,32.5" fill="none" stroke="#fde047" stroke-width="1.2"/>
+        <circle cx="57.8" cy="29.8" r="1.6" fill="#fecaca" opacity="0.75"/>`,
+        },
+        {
+          pivotX: 180, pivotY: 16, x: 172, y: 15, w: 16, h: 24,
+          periodMs: 5200, phaseOffset: -2200 / 5200,
+          svg: `<line x1="180" y1="15" x2="180" y2="24" stroke="#ca8a04" stroke-width="1.2"/>
+        <rect x="177.5" y="23" width="5" height="2.6" rx="0.8" fill="#ca8a04"/>
+        <circle cx="180" cy="31" r="6" fill="#eab308" stroke="#a16207" stroke-width="0.9"/>
+        <circle cx="178" cy="28.8" r="1.5" fill="#fef9c3" opacity="0.85"/>`,
+        },
+      ],
+      bulbs: [
+        { cx: 29.5, cy: 18, rx: 3.4, ry: 4.5, color: '#ef4444', hiX: 28.5, hiY: 16.5, hiR: 1.1, hiColor: '#fecaca', periodMs: 3400, phaseOffset: 0 },
+        { cx: 89.5, cy: 19, rx: 3.4, ry: 4.5, color: '#facc15', hiX: 88.5, hiY: 17.5, hiR: 1.1, hiColor: '#fef9c3', periodMs: 3900, phaseOffset: -0.9 / 3.9 },
+        { cx: 149.5, cy: 19, rx: 3.4, ry: 4.5, color: '#38bdf8', hiX: 148.5, hiY: 17.5, hiR: 1.1, hiColor: '#e0f2fe', periodMs: 4300, phaseOffset: -1.8 / 4.3 },
+        { cx: 209.5, cy: 18, rx: 3.4, ry: 4.5, color: '#22c55e', hiX: 208.5, hiY: 16.5, hiR: 1.1, hiColor: '#dcfce7', periodMs: 3600, phaseOffset: -2.6 / 3.6 },
+      ],
+    },
+    newyear: {
+      tileWidth: 220,
+      ornaments: [
+        {
+          pivotX: 55, pivotY: 11, x: 45, y: 11, w: 20, h: 29,
+          periodMs: 4600, phaseOffset: 0,
+          twinkle: { periodMs: 3900, phaseOffset: -0.9 / 3.9 },
+          svg: `<line x1="55" y1="11" x2="55" y2="25" stroke="#d97706" stroke-width="1"/>
+        <path d="M55,22 L57.2,27.8 L63,30 L57.2,32.2 L55,38 L52.8,32.2 L47,30 L52.8,27.8 Z" fill="#facc15" stroke="#b45309" stroke-width="0.7"/>`,
+        },
+        {
+          pivotX: 165, pivotY: 11, x: 156, y: 11, w: 18, h: 25,
+          periodMs: 5200, phaseOffset: -2200 / 5200,
+          twinkle: { periodMs: 4300, phaseOffset: -1.8 / 4.3 },
+          svg: `<line x1="165" y1="11" x2="165" y2="23" stroke="#d97706" stroke-width="1"/>
+        <path d="M165,20 L166.9,25.1 L172,27 L166.9,28.9 L165,34 L163.1,28.9 L158,27 L163.1,25.1 Z" fill="#fde047" stroke="#b45309" stroke-width="0.7"/>`,
+        },
+      ],
+      bulbs: [],
+    },
+    halloween: {
+      tileWidth: 240,
+      ornaments: [
+        {
+          pivotX: 60, pivotY: 12, x: 51, y: 11, w: 18, h: 25,
+          periodMs: 4600, phaseOffset: 0,
+          svg: `<line x1="60" y1="11" x2="60" y2="20" stroke="#581c87" stroke-width="1"/>
+        <path d="M60,18 L61.5,21 L58.5,21 Z" fill="#15803d"/>
+        <ellipse cx="60" cy="27.5" rx="7.5" ry="6.2" fill="#ea580c" stroke="#431407" stroke-width="1"/>
+        <polygon points="56.5,26.5 58.6,26.5 57.5,24.4" fill="#fde047"/>
+        <polygon points="61.4,26.5 63.5,26.5 62.5,24.4" fill="#fde047"/>
+        <path d="M56.5,29.5 L58,31 L60,29.5 L62,31 L63.5,29.5" fill="none" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/>`,
+        },
+        {
+          pivotX: 180, pivotY: 12, x: 169, y: 11, w: 22, h: 19,
+          periodMs: 5200, phaseOffset: -2200 / 5200,
+          svg: `<line x1="180" y1="11" x2="180" y2="21" stroke="#581c87" stroke-width="1"/>
+        <path d="M180,21 C177,19 173,21 170,25 C173,24.5 175.5,25.5 177.5,27 C178.6,26 179.4,26.8 180,28 C180.6,26.8 181.4,26 182.5,27 C184.5,25.5 187,24.5 190,25 C187,21 183,19 180,21 Z" fill="#2e1065" stroke="#a855f7" stroke-width="0.6"/>
+        <circle cx="178.7" cy="23.5" r="0.8" fill="#fb923c"/>
+        <circle cx="181.3" cy="23.5" r="0.8" fill="#fb923c"/>`,
+        },
+      ],
+      bulbs: [],
+    },
+    spring: {
+      tileWidth: 240,
+      ornaments: [
+        {
+          pivotX: 60, pivotY: 10, x: 50, y: 10, w: 20, h: 35,
+          periodMs: 4600, phaseOffset: 0,
+          svg: `<line x1="60" y1="10" x2="60" y2="15" stroke="#b45309" stroke-width="1.3"/>
+        <rect x="55.5" y="14.5" width="9" height="2.5" rx="0.8" fill="#eab308"/>
+        <ellipse cx="60" cy="24.5" rx="9" ry="8" fill="#dc2626" stroke="#991b1b" stroke-width="1"/>
+        <ellipse cx="60" cy="24.5" rx="4.5" ry="7.8" fill="none" stroke="#f59e0b" stroke-width="0.8" opacity="0.85"/>
+        <ellipse cx="60" cy="24.5" rx="2.4" ry="4" fill="#fde047" opacity="0.45"/>
+        <rect x="56" y="32" width="8" height="2.4" rx="0.8" fill="#eab308"/>
+        <line x1="58" y1="34.5" x2="57.4" y2="42.5" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>
+        <line x1="60" y1="34.5" x2="60" y2="43.5" stroke="#dc2626" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="62" y1="34.5" x2="62.6" y2="42.5" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>`,
+        },
+        {
+          pivotX: 180, pivotY: 10, x: 172, y: 10, w: 16, h: 31,
+          periodMs: 5200, phaseOffset: -2200 / 5200,
+          svg: `<line x1="180" y1="10" x2="180" y2="16" stroke="#b45309" stroke-width="1.2"/>
+        <rect x="176.5" y="15.5" width="7" height="2.2" rx="0.6" fill="#eab308"/>
+        <ellipse cx="180" cy="24" rx="7" ry="6.4" fill="#ef4444" stroke="#991b1b" stroke-width="0.9"/>
+        <ellipse cx="180" cy="24" rx="3.4" ry="6.2" fill="none" stroke="#fde047" stroke-width="0.8" opacity="0.85"/>
+        <rect x="177" y="30" width="6" height="2" rx="0.6" fill="#eab308"/>
+        <line x1="180" y1="32" x2="180" y2="39.5" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>`,
+        },
+      ],
+      bulbs: [],
+    },
+  };
+
   function renderGarlandSvg(theme, uid = 'nav') {
     const pid = `${theme}-garland-${uid}`;
+
     if (theme === 'christmas') {
       return `
-<svg class="garland-svg" width="100%" height="44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<svg class="garland-svg" width="100%" height="46" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <pattern id="${pid}" width="240" height="44" patternUnits="userSpaceOnUse">
+    <pattern id="${pid}" width="240" height="46" patternUnits="userSpaceOnUse">
       <!-- Draped pine swag shadow & foliage -->
       <path d="M0,2 Q60,24 120,4 Q180,24 240,2" fill="none" stroke="#14532d" stroke-width="8" stroke-linecap="round"/>
       <path d="M0,2 Q60,23 120,3 Q180,23 240,2" fill="none" stroke="#15803d" stroke-width="5" stroke-dasharray="6 4" stroke-linecap="round"/>
@@ -23,52 +131,22 @@
         <circle cx="2.2" cy="1" r="2.3" fill="#ef4444"/>
         <circle cx="0" cy="-1.4" r="2.1" fill="#b91c1c"/>
       </g>
-      <!-- Twinkling fairy bulbs -->
-      <g class="garland-bulb bulb-a">
-        <rect x="28" y="11" width="3" height="3" rx="0.8" fill="#475569"/>
-        <ellipse cx="29.5" cy="18" rx="3.4" ry="4.5" fill="#ef4444"/>
-        <circle cx="28.5" cy="16.5" r="1.1" fill="#fecaca" opacity="0.9"/>
-      </g>
-      <g class="garland-bulb bulb-b">
-        <rect x="88" y="12" width="3" height="3" rx="0.8" fill="#475569"/>
-        <ellipse cx="89.5" cy="19" rx="3.4" ry="4.5" fill="#facc15"/>
-        <circle cx="88.5" cy="17.5" r="1.1" fill="#fef9c3" opacity="0.95"/>
-      </g>
-      <g class="garland-bulb bulb-c">
-        <rect x="148" y="12" width="3" height="3" rx="0.8" fill="#475569"/>
-        <ellipse cx="149.5" cy="19" rx="3.4" ry="4.5" fill="#38bdf8"/>
-        <circle cx="148.5" cy="17.5" r="1.1" fill="#e0f2fe" opacity="0.95"/>
-      </g>
-      <g class="garland-bulb bulb-d">
-        <rect x="208" y="11" width="3" height="3" rx="0.8" fill="#475569"/>
-        <ellipse cx="209.5" cy="18" rx="3.4" ry="4.5" fill="#22c55e"/>
-        <circle cx="208.5" cy="16.5" r="1.1" fill="#dcfce7" opacity="0.9"/>
-      </g>
-      <!-- Hanging Christmas baubles at dips -->
-      <g class="garland-sway" style="transform-origin: 60px 16px;">
-        <line x1="60" y1="15" x2="60" y2="25" stroke="#ca8a04" stroke-width="1.2"/>
-        <rect x="57.5" y="24" width="5" height="2.6" rx="0.8" fill="#eab308"/>
-        <circle cx="60" cy="32.5" r="6.5" fill="#dc2626" stroke="#991b1b" stroke-width="0.9"/>
-        <path d="M55,32.5 Q60,35.5 65,32.5" fill="none" stroke="#fde047" stroke-width="1.2"/>
-        <circle cx="57.8" cy="29.8" r="1.6" fill="#fecaca" opacity="0.75"/>
-      </g>
-      <g class="garland-sway sway-delay" style="transform-origin: 180px 16px;">
-        <line x1="180" y1="15" x2="180" y2="24" stroke="#ca8a04" stroke-width="1.2"/>
-        <rect x="177.5" y="23" width="5" height="2.6" rx="0.8" fill="#ca8a04"/>
-        <circle cx="180" cy="31" r="6" fill="#eab308" stroke="#a16207" stroke-width="0.9"/>
-        <circle cx="178" cy="28.8" r="1.5" fill="#fef9c3" opacity="0.85"/>
-      </g>
+      <!-- Fairy bulb sockets (glow drawn on canvas) -->
+      <rect x="28" y="11" width="3" height="3" rx="0.8" fill="#475569"/>
+      <rect x="88" y="12" width="3" height="3" rx="0.8" fill="#475569"/>
+      <rect x="148" y="12" width="3" height="3" rx="0.8" fill="#475569"/>
+      <rect x="208" y="11" width="3" height="3" rx="0.8" fill="#475569"/>
     </pattern>
   </defs>
-  <rect width="100%" height="44" fill="url(#${pid})"/>
+  <rect width="100%" height="46" fill="url(#${pid})"/>
 </svg>`;
     }
 
     if (theme === 'newyear') {
       return `
-<svg class="garland-svg" width="100%" height="44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<svg class="garland-svg" width="100%" height="46" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <pattern id="${pid}" width="220" height="44" patternUnits="userSpaceOnUse">
+    <pattern id="${pid}" width="220" height="46" patternUnits="userSpaceOnUse">
       <!-- Golden scalloped festoon cord -->
       <path d="M0,2 Q55,20 110,2 Q165,20 220,2" fill="none" stroke="#d97706" stroke-width="1.6"/>
       <path d="M0,3 Q55,21 110,3 Q165,21 220,3" fill="none" stroke="#fde047" stroke-width="0.9" opacity="0.8"/>
@@ -77,47 +155,23 @@
       <polygon points="72,11 86,8 80,21" fill="#d97706" stroke="#fde047" stroke-width="0.9"/>
       <polygon points="134,8 148,11 140,21" fill="#7c3aed" stroke="#f59e0b" stroke-width="0.9"/>
       <polygon points="182,11 196,8 190,21" fill="#e11d48" stroke="#fde047" stroke-width="0.9"/>
-      <!-- Hanging 4-point golden stars -->
-      <g class="garland-sway" style="transform-origin: 55px 11px;">
-        <line x1="55" y1="11" x2="55" y2="25" stroke="#d97706" stroke-width="1"/>
-        <path class="garland-bulb bulb-b" d="M55,22 L57.2,27.8 L63,30 L57.2,32.2 L55,38 L52.8,32.2 L47,30 L52.8,27.8 Z" fill="#facc15" stroke="#b45309" stroke-width="0.7"/>
-      </g>
-      <g class="garland-sway sway-delay" style="transform-origin: 165px 11px;">
-        <line x1="165" y1="11" x2="165" y2="23" stroke="#d97706" stroke-width="1"/>
-        <path class="garland-bulb bulb-c" d="M165,20 L166.9,25.1 L172,27 L166.9,28.9 L165,34 L163.1,28.9 L158,27 L163.1,25.1 Z" fill="#fde047" stroke="#b45309" stroke-width="0.7"/>
-      </g>
       <!-- Tiny gold beads -->
       <circle cx="110" cy="4" r="2.6" fill="#f59e0b" stroke="#fef08a" stroke-width="0.8"/>
       <circle cx="110" cy="12" r="1.8" fill="#fde047"/>
     </pattern>
   </defs>
-  <rect width="100%" height="44" fill="url(#${pid})"/>
+  <rect width="100%" height="46" fill="url(#${pid})"/>
 </svg>`;
     }
 
     if (theme === 'halloween') {
+      const cobweb = '<path d="M0,0 L42,10 M0,0 L34,26 M0,0 L18,38 M14,3 Q12,11 6,13 M28,7 Q24,20 12,26 M40,10 Q32,26 17,36"/>';
       return `
-<svg class="garland-svg" width="100%" height="44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<svg class="garland-svg" width="100%" height="46" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
-    <pattern id="${pid}" width="240" height="44" patternUnits="userSpaceOnUse">
+    <pattern id="${pid}" width="240" height="46" patternUnits="userSpaceOnUse">
       <!-- Spooky purple-black garland thread -->
       <path d="M0,3 Q60,20 120,3 Q180,20 240,3" fill="none" stroke="#4c1d95" stroke-width="1.6"/>
-      <!-- Hanging mini glowing pumpkin -->
-      <g class="garland-sway" style="transform-origin: 60px 12px;">
-        <line x1="60" y1="11" x2="60" y2="20" stroke="#581c87" stroke-width="1"/>
-        <path d="M60,18 L61.5,21 L58.5,21 Z" fill="#15803d"/>
-        <ellipse cx="60" cy="27.5" rx="7.5" ry="6.2" fill="#ea580c" stroke="#431407" stroke-width="1"/>
-        <polygon class="garland-bulb bulb-a" points="56.5,26.5 58.6,26.5 57.5,24.4" fill="#fde047"/>
-        <polygon class="garland-bulb bulb-a" points="61.4,26.5 63.5,26.5 62.5,24.4" fill="#fde047"/>
-        <path class="garland-bulb bulb-a" d="M56.5,29.5 L58,31 L60,29.5 L62,31 L63.5,29.5" fill="none" stroke="#fde047" stroke-width="1.2" stroke-linecap="round"/>
-      </g>
-      <!-- Hanging bat silhouette -->
-      <g class="garland-sway sway-delay" style="transform-origin: 180px 12px;">
-        <line x1="180" y1="11" x2="180" y2="21" stroke="#581c87" stroke-width="1"/>
-        <path d="M180,21 C177,19 173,21 170,25 C173,24.5 175.5,25.5 177.5,27 C178.6,26 179.4,26.8 180,28 C180.6,26.8 181.4,26 182.5,27 C184.5,25.5 187,24.5 190,25 C187,21 183,19 180,21 Z" fill="#2e1065" stroke="#a855f7" stroke-width="0.6"/>
-        <circle cx="178.7" cy="23.5" r="0.8" fill="#fb923c"/>
-        <circle cx="181.3" cy="23.5" r="0.8" fill="#fb923c"/>
-      </g>
       <!-- Tiny hanging spider -->
       <g transform="translate(120,3)">
         <line x1="0" y1="0" x2="0" y2="18" stroke="#64748b" stroke-width="0.8" opacity="0.7"/>
@@ -126,11 +180,12 @@
       </g>
     </pattern>
   </defs>
-  <rect width="100%" height="44" fill="url(#${pid})"/>
+  <rect width="100%" height="46" fill="url(#${pid})"/>
   <!-- Left & right corner cobwebs -->
-  <g stroke="#64748b" stroke-width="0.9" fill="none" opacity="0.55">
-    <path d="M0,0 L42,10 M0,0 L34,26 M0,0 L18,38 M14,3 Q12,11 6,13 M28,7 Q24,20 12,26 M40,10 Q32,26 17,36"/>
-  </g>
+  <g stroke="#64748b" stroke-width="0.9" fill="none" opacity="0.55">${cobweb}</g>
+</svg>
+<svg class="garland-cobweb-right" width="46" height="44" viewBox="0 0 46 44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <g stroke="#64748b" stroke-width="0.9" fill="none" opacity="0.55">${cobweb}</g>
 </svg>`;
     }
 
@@ -141,27 +196,6 @@
     <pattern id="${pid}" width="240" height="46" patternUnits="userSpaceOnUse">
       <!-- Golden silk cord -->
       <path d="M0,3 Q60,18 120,3 Q180,18 240,3" fill="none" stroke="#d97706" stroke-width="1.8"/>
-      <!-- Big traditional red lantern at x=60 -->
-      <g class="garland-sway" style="transform-origin: 60px 10px;">
-        <line x1="60" y1="10" x2="60" y2="15" stroke="#b45309" stroke-width="1.3"/>
-        <rect x="55.5" y="14.5" width="9" height="2.5" rx="0.8" fill="#eab308"/>
-        <ellipse cx="60" cy="24.5" rx="9" ry="8" fill="#dc2626" stroke="#991b1b" stroke-width="1"/>
-        <ellipse cx="60" cy="24.5" rx="4.5" ry="7.8" fill="none" stroke="#f59e0b" stroke-width="0.8" opacity="0.85"/>
-        <ellipse class="garland-bulb bulb-a" cx="60" cy="24.5" rx="2.4" ry="4" fill="#fde047" opacity="0.45"/>
-        <rect x="56" y="32" width="8" height="2.4" rx="0.8" fill="#eab308"/>
-        <line x1="58" y1="34.5" x2="57.4" y2="42.5" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>
-        <line x1="60" y1="34.5" x2="60" y2="43.5" stroke="#dc2626" stroke-width="1.3" stroke-linecap="round"/>
-        <line x1="62" y1="34.5" x2="62.6" y2="42.5" stroke="#f59e0b" stroke-width="1.2" stroke-linecap="round"/>
-      </g>
-      <!-- Smaller lantern at x=180 -->
-      <g class="garland-sway sway-delay" style="transform-origin: 180px 10px;">
-        <line x1="180" y1="10" x2="180" y2="16" stroke="#b45309" stroke-width="1.2"/>
-        <rect x="176.5" y="15.5" width="7" height="2.2" rx="0.6" fill="#eab308"/>
-        <ellipse cx="180" cy="24" rx="7" ry="6.4" fill="#ef4444" stroke="#991b1b" stroke-width="0.9"/>
-        <ellipse cx="180" cy="24" rx="3.4" ry="6.2" fill="none" stroke="#fde047" stroke-width="0.8" opacity="0.85"/>
-        <rect x="177" y="30" width="6" height="2" rx="0.6" fill="#eab308"/>
-        <line x1="180" y1="32" x2="180" y2="39.5" stroke="#f59e0b" stroke-width="1.4" stroke-linecap="round"/>
-      </g>
       <!-- Chinese knot diamond at x=120 -->
       <g transform="translate(120,4)">
         <polygon points="0,0 5,5 0,10 -5,5" fill="#dc2626" stroke="#facc15" stroke-width="1"/>
@@ -174,6 +208,159 @@
     }
 
     return '';
+  }
+
+  // ===== 1b. GarlandCanvasEngine: one compositor layer, shared 30fps clock =====
+  class GarlandCanvasEngine {
+    constructor() {
+      this.container = null;
+      this.canvas = null;
+      this.ctx = null;
+      this.theme = 'default';
+      this.animated = true;
+      this.width = 0;
+      this.height = 46;
+      this.dpr = 1;
+      this.sprites = [];
+      this.lastDrawAt = 0;
+      this.resizeObserver = null;
+      this.loadToken = 0;
+    }
+
+    mount(container, theme, uid) {
+      if (this.container && this.container !== container) this.container.innerHTML = '';
+      if (this.resizeObserver) {
+        this.resizeObserver.disconnect();
+        this.resizeObserver = null;
+      }
+      this.container = container;
+      this.theme = theme;
+      this.loadToken += 1;
+      this.sprites = [];
+      this.canvas = null;
+      this.ctx = null;
+      this.lastDrawAt = 0;
+      if (!container) return;
+      if (theme === 'default' || !GARLAND_CONFIGS[theme]) {
+        container.innerHTML = '';
+        return;
+      }
+
+      container.innerHTML = renderGarlandSvg(theme, uid);
+      const canvas = document.createElement('canvas');
+      canvas.className = 'garland-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      container.appendChild(canvas);
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+
+      const cfg = GARLAND_CONFIGS[theme];
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver.observe(container);
+      } else {
+        window.addEventListener('resize', () => this.resize());
+      }
+      this.resize();
+
+      const token = this.loadToken;
+      const spritePromises = cfg.ornaments.map((o) => new Promise((resolve) => {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${o.w}" height="${o.h}" viewBox="${o.x} ${o.y} ${o.w} ${o.h}">${o.svg}</svg>`;
+        const img = new Image();
+        img.onload = () => {
+          if (token !== this.loadToken) { resolve(null); return; }
+          const off = document.createElement('canvas');
+          off.width = Math.ceil(o.w * this.dpr);
+          off.height = Math.ceil(o.h * this.dpr);
+          const c = off.getContext('2d');
+          c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          c.drawImage(img, 0, 0, o.w, o.h);
+          resolve(off);
+        };
+        img.onerror = () => resolve(null);
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      }));
+      Promise.all(spritePromises).then((loaded) => {
+        if (token !== this.loadToken) return;
+        this.sprites = loaded;
+        this.drawStatic();
+      });
+    }
+
+    setAnimated(animated) {
+      this.animated = Boolean(animated);
+      if (!this.animated) this.drawStatic();
+    }
+
+    resize() {
+      if (!this.canvas || !this.ctx || !this.container) return;
+      this.width = this.container.clientWidth;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      this.drawStatic();
+    }
+
+    step(nowMs) {
+      if (!this.animated || this.theme === 'default' || !this.ctx || !this.width || document.hidden) return;
+      if (this.lastDrawAt && (nowMs - this.lastDrawAt) < 66) return;
+      this.lastDrawAt = nowMs;
+      this.draw(nowMs);
+    }
+
+    drawStatic() {
+      this.draw(0, true);
+    }
+
+    draw(nowMs, staticFrame = false) {
+      if (!this.ctx || !this.width) return;
+      const cfg = GARLAND_CONFIGS[this.theme];
+      if (!cfg) return;
+      const ctx = this.ctx;
+      ctx.clearRect(0, 0, this.width, this.height);
+      const tiles = Math.ceil(this.width / cfg.tileWidth);
+
+      for (let t = 0; t < tiles; t++) {
+        const base = t * cfg.tileWidth;
+        for (const b of cfg.bulbs) {
+          const phase = 2 * Math.PI * (nowMs / b.periodMs + b.phaseOffset);
+          ctx.globalAlpha = staticFrame ? 1 : 0.775 + 0.225 * Math.sin(phase);
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.ellipse(base + b.cx, b.cy, b.rx, b.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = b.hiColor;
+          ctx.beginPath();
+          ctx.arc(base + b.hiX, b.hiY, b.hiR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      for (let t = 0; t < tiles; t++) {
+        const base = t * cfg.tileWidth;
+        for (let i = 0; i < cfg.ornaments.length; i++) {
+          const o = cfg.ornaments[i];
+          const sprite = this.sprites[i];
+          if (!sprite) continue;
+          const phase = 2 * Math.PI * (nowMs / o.periodMs + o.phaseOffset);
+          const angle = staticFrame ? 0 : (3 * Math.PI / 180) * Math.sin(phase);
+          const px = base + o.pivotX;
+          const py = o.pivotY;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(angle);
+          if (o.twinkle) {
+            const tw = 2 * Math.PI * (nowMs / o.twinkle.periodMs + o.twinkle.phaseOffset);
+            ctx.globalAlpha = staticFrame ? 1 : 0.775 + 0.225 * Math.sin(tw);
+          }
+          ctx.drawImage(sprite, o.x - o.pivotX, o.y - o.pivotY, o.w, o.h);
+          ctx.restore();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ===== 2. Brand Badge Corner Ornament SVGs =====
@@ -553,6 +740,8 @@
       this.animated = true;
       this.frame = 0;
       this.timer = 0;
+      this.externalClock = false;
+      this.lastStepAt = 0;
       this.reactionFrames = 0;
       this.sparks = [];
       this.rockets = [];
@@ -571,6 +760,11 @@
         if (document.hidden) this.stop();
         else if (this.animated && this.theme !== 'default') this.start();
       });
+    }
+
+    setExternalClock(enabled) {
+      this.externalClock = Boolean(enabled);
+      if (this.externalClock) this.stop();
     }
 
     setTheme(theme) {
@@ -666,7 +860,7 @@
     }
 
     start() {
-      if (this.timer) return;
+      if (this.timer || this.externalClock) return;
       // 8 FPS authentic pixel-art cadence
       this.timer = window.setInterval(() => {
         this.frame += 1;
@@ -674,6 +868,16 @@
         this.updateParticles();
         this.render();
       }, 125);
+    }
+
+    step(nowMs) {
+      if (!this.animated || this.theme === 'default' || document.hidden) return;
+      if (this.lastStepAt && (nowMs - this.lastStepAt) < 125) return;
+      this.lastStepAt = nowMs;
+      this.frame += 1;
+      if (this.reactionFrames > 0) this.reactionFrames -= 1;
+      this.updateParticles();
+      this.render();
     }
 
     stop() {
@@ -997,6 +1201,7 @@
   window.PortalFestive = {
     renderGarlandSvg,
     renderBrandOrnamentSvg,
+    GarlandCanvasEngine,
     PixelMascotEngine,
   };
 })();

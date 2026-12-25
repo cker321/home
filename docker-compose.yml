@@ -12,9 +12,12 @@ services:
       SSO_HTTPS_PORT: ${SSO_HTTPS_PORT:-18443}
       SSO_BIND: ${SSO_BIND:-127.0.0.1}
       SSO_PORT: ${SSO_PORT:-18081}
+      SSO_SOFTWARE_DIR: /data/software
+      SSO_SOFTWARE_ACCEL_PREFIX: /_software_files
     volumes:
       - ./config:/etc/home-sso:rw
       - ./app:/app:ro
+      - ${SOFTWARE_ROOT:-/volume3/space/qbdownload}:/data/software:ro
 
   home-sso-nginx:
     image: nginx:alpine
@@ -27,3 +30,4 @@ services:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/secrets.inc:/etc/nginx/conf.d/secrets.inc:ro
       - ./portal:/etc/home-sso/portal:ro
+      - ${SOFTWARE_ROOT:-/volume3/space/qbdownload}:/data/software:ro
